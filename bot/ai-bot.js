@@ -24,6 +24,28 @@ function fail(reason) {
   process.exit(1);
 }
 const left = () => BUDGET_MIN * 60000 - (Date.now() - t0);
+// เรียก Apps Script แบบมีเวลาจำกัด + ลองซ้ำ (เครือข่าย GitHub ↔ Google บางครั้งค้าง/หลุดชั่วคราว)
+async function gasFetch(url, opt, tries) {
+  let last;
+  for (let i = 1; i <= tries; i++) {
+    try { return await fetch(url, { ...opt, signal: AbortSignal.timeout(60000) }); }
+    catch (e) {
+      last = e;
+      log('⚠️ เรียก Apps Script ไม่สำเร็จ (ครั้งที่ ' + i + '/' + tries + '):', e.name === 'TimeoutError' ? 'ไม่ตอบภายใน 60 วินาที' : e.message, e.cause ? '(' + (e.cause.code || e.cause.message) + ')' : '');
+      if (i < tries) await new Promise(r => setTimeout(r, 15000 * i));
+    }
+  }
+  throw last;
+}
+// ติดต่อ Apps Script ไม่ได้ทั้งรอบ = ปัญหาเครือข่ายชั่วคราว ไม่ใช่ AI พัง → จบแบบเตือน (สีเหลือง) รอบหน้าลองใหม่เอง
+function skip(reason) {
+  console.log('::warning title=AI bot::' + reason);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    require('fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+      '### ⚠️ รอบนี้ข้ามไปก่อน\n\n**สาเหตุ:** ' + reason + '\n\nรอบถัดไปหุ่นยนต์จะลองใหม่เอง — รูปที่ค้างจะถูกตรวจในรอบนั้น\n\n```\n' + LINES.slice(-30).join('\n') + '\n```\n');
+  }
+  process.exit(0);
+}
 
 (async () => {
   const ctx = await chromium.launchPersistentContext(CACHE_DIR, {
@@ -41,11 +63,11 @@ const left = () => BUDGET_MIN * 60000 - (Date.now() - t0);
     const url = SCRIPT_TARGET ? req.url().replace('https://script.google.com', SCRIPT_TARGET) : req.url();
     const isPost = req.method() === 'POST';
     try {
-      const res = await fetch(url, {
+      const res = await gasFetch(url, {
         method: isPost ? 'POST' : 'GET', redirect: 'follow',
         body: isPost ? (req.postData() || '') : undefined,
         headers: isPost ? { 'Content-Type': 'text/plain;charset=utf-8' } : undefined,
-      });
+      }, isPost ? 2 : 3);
       const body = await res.text();
       if (/"auth":true/.test(body)) log('🔒 Apps Script ปฏิเสธ: ไม่มีบัตรผ่าน/รหัสจอไม่ถูกต้อง — ตรวจ SNAP_VIEW_KEY ใน GitHub Secrets');
       if (!res.ok || !/^\s*[\[{]/.test(body)) {
@@ -67,6 +89,19 @@ const left = () => BUDGET_MIN * 60000 - (Date.now() - t0);
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') log('🌐', m.type() + ':', m.text().slice(0, 400)); });
   page.on('requestfailed', r => log('⚠️ โหลดไม่สำเร็จ:', r.url().slice(0, 150), '→', (r.failure() || {}).errorText));
 
+  // เช็คก่อนเริ่ม: Apps Script ตอบไหม (ถ้าไม่ตอบ ไม่ต้องเปิดหน้า/โหลดโมเดลให้เสียเวลา)
+  if (!SCRIPT_TARGET) {
+    try {
+      const html = await (await gasFetch(ADMIN_URL, {}, 2)).text();
+      const m = html.match(/https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec/);
+      if (m) {
+        const r = await gasFetch(m[0] + '?action=authInfo' + (VIEW_KEY ? '&t=' + encodeURIComponent(VIEW_KEY) : ''), { redirect: 'follow' }, 3);
+        const b = await r.text();
+        log('เช็ค Apps Script:', r.status, /^\s*[\[{]/.test(b) ? 'ตอบปกติ' : 'ตอบผิดรูปแบบ → ' + b.slice(0, 160).replace(/\s+/g, ' '));
+        if (!/^\s*[\[{]/.test(b)) skip('Apps Script ตอบกลับเป็นหน้าเว็บแทนข้อมูล (HTTP ' + r.status + ') — อาจเป็นหน้าล็อกอิน/หน้าจำกัดการใช้งานของ Google ชั่วคราว');
+      }
+    } catch (e) { skip('ติดต่อ Apps Script ไม่ได้จากเครื่อง GitHub (' + (e.name === 'TimeoutError' ? 'ไม่ตอบภายในเวลา' : e.message) + ') — มักเป็นปัญหาเครือข่ายชั่วคราว'); }
+  }
   log('เปิด Snaphub:', ADMIN_URL);
   await page.goto(ADMIN_URL, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => typeof aiRun === 'function' && typeof _aiqState !== 'undefined', null, { timeout: 120000 });
