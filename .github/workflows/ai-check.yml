@@ -5,6 +5,9 @@ on:
     - cron: '*/30 * * * *'
   workflow_dispatch:        # กดรันเองได้ที่แท็บ Actions → ai-check → Run workflow
 
+permissions:
+  contents: read          # อ่านโค้ดได้อย่างเดียว แก้/ลบอะไรใน repo ไม่ได้
+
 concurrency:
   group: ai-check           # กันรันซ้อน รอบใหม่รอรอบเก่าจบ
   cancel-in-progress: false
