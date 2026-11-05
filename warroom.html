@@ -615,7 +615,7 @@ function aiqChip(text, warn) {
 function aiqLoadModel() {
   if (_aiqPipe) return Promise.resolve(_aiqPipe);
   aiqChip('🤖 กำลังโหลดโมเดล AI...');
-  return import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3').then(function(T) {
+  return import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1').then(function(T) {
     return T.pipeline('zero-shot-image-classification', 'Xenova/clip-vit-base-patch32', {
       progress_callback: function(p) {
         if (p && p.status === 'progress' && p.progress != null) aiqChip('🤖 กำลังโหลดโมเดล AI ' + Math.round(p.progress) + '%');
@@ -746,7 +746,7 @@ function aiqLoadTess() {
   _aiqTessP = new Promise(function(res, rej) {
     if (window.Tesseract) return res(window.Tesseract);
     var s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
     s.onload = function(){ res(window.Tesseract); }; s.onerror = function(){ _aiqTessP = null; rej(new Error('โหลดตัวอ่าน Code ไม่สำเร็จ')); };
     document.head.appendChild(s);
   });
