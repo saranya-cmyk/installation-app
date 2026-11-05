@@ -1,5 +1,7 @@
 name: tests
 on: [push]
+permissions:
+  contents: read          # อ่านโค้ดได้อย่างเดียว แก้/ลบอะไรใน repo ไม่ได้
 jobs:
   test:
     runs-on: ubuntu-latest
