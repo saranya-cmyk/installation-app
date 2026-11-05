@@ -229,7 +229,7 @@ function render(d) {
     '</div>' +
     '<div class="sec-t">🗺 แผนที่จุดติดตั้ง</div><div id="map"></div>' +
     (doneSpots.length ? '<div class="sec-t">✅ ติดตั้งแล้ว (' + doneSpots.length + ')</div>' +
-      '<div class="live-note">📸 <b>รูปสดจากหน้างาน</b> — ขึ้นทันทีที่ช่างถ่าย แม้ติดตั้งช่วงกลางคืน<br>ทีมงาน Plan B จะตรวจความเรียบร้อยอีกครั้งในเวลาทำการ</div>' +
+      '<div class="live-note">📸 <b>รูปล่าสุดจากหน้างาน</b> — แสดงทันทีที่ช่างส่ง แม้เป็นงานกลางคืน<br>รูปยังไม่ผ่านการตรวจ · ทีมงาน Plan B จะตรวจสอบอีกครั้งในเวลาทำการ</div>' +
       doneSpots.map(spotHtml).join('') : '') +
     (waitSpots.length ? '<div class="sec-t">⏳ รอติดตั้ง (' + waitSpots.length + ')</div>' + waitSpots.map(spotHtml).join('') : '');
 
