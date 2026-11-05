@@ -601,7 +601,7 @@ var SNAP_AUTH = {"role": "admin", "key": "snapAuth_admin", "title": "Snaphub · 
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" crossorigin="anonymous"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 var SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwgA7ohAgzVS4C37dUQh0M3utU5l7Wb17GjURcSCkPXkAW-7XIyhgLbRq_iXl9mVtt0Sg/exec';
@@ -2684,7 +2684,7 @@ function aiqCloseBox() { document.getElementById('aiqOverlay').classList.remove(
 function aiqLoadModel() {
   if (_aiqPipe) return Promise.resolve(_aiqPipe);
   aiqChip('🤖 กำลังโหลดโมเดล AI...');
-  return import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3').then(function(T) {
+  return import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1').then(function(T) {
     return T.pipeline('zero-shot-image-classification', 'Xenova/clip-vit-base-patch32', {
       progress_callback: function(p) {
         if (p && p.status === 'progress' && p.progress != null) aiqChip('🤖 กำลังโหลดโมเดล AI ' + Math.round(p.progress) + '%');
@@ -2819,7 +2819,7 @@ function aiqLoadTess() {
   _aiqTessP = new Promise(function(res, rej) {
     if (window.Tesseract) return res(window.Tesseract);
     var s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
     s.onload = function(){ res(window.Tesseract); }; s.onerror = function(){ _aiqTessP = null; rej(new Error('โหลดตัวอ่าน Code ไม่สำเร็จ')); };
     document.head.appendChild(s);
   });
