@@ -368,7 +368,7 @@ var SNAP_AUTH = {"role": "admin", "key": "snapAuth_admin", "title": "Snaphub · 
   <div class="bar-title"><span class="lg-snap">SNAP</span><span class="lg-hub">HUB</span></div>
   <div style="display:flex;align-items:center;gap:8px">
     <div id="newPhotoBadge" style="display:none;background:#ff4444;color:#fff;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:600">🔔 มีรูปใหม่</div>
-    <div style="display:flex;gap:8px;align-items:center"><button type="button" onclick="secMenu()" title="ความปลอดภัย" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🔒</button><div class="admin-badge">Admin Only</div></div>
+    <div style="display:flex;gap:8px;align-items:center"><button type="button" onclick="secMenu()" title="ความปลอดภัย" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🔒</button><div class="admin-badge">Admin Only</div><span title="เวอร์ชัน Snaphub" style="font-size:10px;color:#888;border:1px solid #333;border-radius:20px;padding:3px 8px">v2.2</span></div>
   </div>
 </div>
 <div class="tabs">
@@ -1851,7 +1851,7 @@ function renderMap() {
       '</div>';
     marker.bindPopup(popupHtml);
     if (isDone) {
-      marker.on('popupopen', (function(codeVal){ return function(){ loadMapPhotos(codeVal); }; })(s.code));
+      marker.on('popupopen', (function(codeVal, jid){ return function(){ loadMapPhotos(codeVal, jid); }; })(s.code, job.id));
     }
     mapMarkers.push(marker);
     bounds.push([s.lat, s.lng]);
@@ -1865,7 +1865,7 @@ function renderMap() {
 
 var _mapPhotoCache = {};
 
-function loadMapPhotos(code) {
+function loadMapPhotos(code, jobId) {
   var el = document.getElementById('mapPhotos_' + encodeURIComponent(code));
   if (!el) return;
 
@@ -1881,13 +1881,14 @@ function loadMapPhotos(code) {
     }).join('') + (photos.length > 4 ? '<span style="font-size:11px;color:#666;align-self:center">+' + (photos.length-4) + '</span>' : '');
   }
 
-  if (_mapPhotoCache[code]) { render(_mapPhotoCache[code]); return; }
+  var ck = (jobId || '') + '|' + code;
+  if (_mapPhotoCache[ck]) { render(_mapPhotoCache[ck]); return; }
 
-  fetch(SCRIPT_URL + '?action=getPhotos&code=' + encodeURIComponent(code))
+  fetch(SCRIPT_URL + '?action=getPhotos&code=' + encodeURIComponent(code) + '&jobId=' + encodeURIComponent(jobId || ''))
     .then(function(r){ return r.json(); })
     .then(function(res) {
       var photos = res.photos || [];
-      _mapPhotoCache[code] = photos;
+      _mapPhotoCache[ck] = photos;
       render(photos);
     })
     .catch(function() {
