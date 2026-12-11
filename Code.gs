@@ -1,6 +1,7 @@
 /**
  * Installation App — Backend (Apps Script)
- * VERSION: v2.2 — ใช้ยาวหลายปี: ค้นรูปเฉพาะเดือนของงาน · ย้ายบันทึกเก่าไป Archive อัตโนมัติ
+ * VERSION: v2.3 — 🩺 ตรวจสุขภาพระบบ + ซ่อมได้ในแอป · ซ่อมตัวเองทุกคืน · ช่างลบได้เฉพาะรูปของงานตัวเอง
+ *          v2.2 — ใช้ยาวหลายปี: ค้นรูปเฉพาะเดือนของงาน · ย้ายบันทึกเก่าไป Archive อัตโนมัติ
  *          v2.0 — Production Hardened
  *
  * การแก้ไขจาก v1:
@@ -117,6 +118,8 @@ function doPost(e) {
     if (body.action === 'aiDraft')         return aiDraft(body);
     if (body.action === 'securityInfo')    return securityInfo(body);
     if (body.action === 'securitySet')     return securitySet(body);
+    if (body.action === 'healthCheck')     return json(healthCheck(body.fresh));
+    if (body.action === 'healthFix')       return healthFix(body);
     return json({ error: 'unknown action' });
   } catch(err) { return json({ error: err.message }); }
 }
@@ -165,7 +168,7 @@ var AUTH_ACL = {           // งานที่จอ War Room / หุ่น�
 };
 var AUTH_DAYS = { admin: 30, view: 365 };
 var TECH_DELETE_HOURS = 72;  // ช่างลบรูปได้เฉพาะรูปที่ส่งมาไม่เกินกี่ชั่วโมง (แอดมินลบได้ทุกรูป)
-var AUDIT_ACTIONS = { saveJob: 1, deleteJob: 1, fixCode: 1, createPDF: 1, deleteCodeFiles: 1, deletePhotos: 1, aiDecision: 1, exportReport: 1, securitySet: 1 };
+var AUDIT_ACTIONS = { healthFix: 1, saveJob: 1, deleteJob: 1, fixCode: 1, createPDF: 1, deleteCodeFiles: 1, deletePhotos: 1, aiDecision: 1, exportReport: 1, securitySet: 1 };
 
 function _authOn() { return _props.getProperty('AUTH_ENFORCE') === '1'; }
 function _ownerEmail_() { return String(CONFIG.ADMIN_EMAIL || '').split(',')[0].trim().toLowerCase(); }
@@ -1384,12 +1387,14 @@ function deletePhotosFn(body) {
 
     var prefix = code + '_';
     var deleted = 0, refused = 0;
+    var techAllow = (body._role !== 'admin' && _authOn()) ? (jobId ? _jobCodeImgIds_(jobId, code) : {}) : null;
     ids.forEach(function(fid) {
       try {
         var f = DriveApp.getFileById(fid);
         var tooOld = body._role !== 'admin' && _authOn() && f.getDateCreated &&
           (Date.now() - f.getDateCreated().getTime()) > TECH_DELETE_HOURS * 3600000;
         if (tooOld) { refused++; return; }   // ช่าง (ไม่ได้ล็อกอิน) ลบรูปเก่าเกิน 3 วันไม่ได้ — ต้องให้แอดมินลบ
+        if (techAllow && !techAllow[fid]) { refused++; return; }   // [v2.3] ช่างลบได้เฉพาะรูปที่ส่งเข้างานนี้ — กันคนนอกที่รู้ลิงก์ไปลบไฟล์อื่นใน Drive
         if (String(f.getName()).toUpperCase().indexOf(prefix) === 0) {
           f.setTrashed(true); deleted++;
         } else { refused++; } // ชื่อไม่ใช่ของ code นี้ — ไม่แตะ
@@ -2231,6 +2236,7 @@ function backupSystemSheets() {
   list.sort(function(a,b){ return a.getName() < b.getName() ? -1 : 1; });
   while (list.length > BACKUP_KEEP) { try { list.shift().setTrashed(true); } catch(e) {} }
   try { archiveOldLogs(); } catch (e) { Logger.log('archiveOldLogs: ' + e.message); }
+  try { selfHeal(); } catch (e) { Logger.log('selfHeal: ' + e.message); }
   Logger.log('✅ Backup เสร็จ: ' + stamp + ' (' + copied + ' ชีท) — เก็บย้อนหลัง ' + Math.min(list.length, BACKUP_KEEP) + ' ชุด');
 }
 
@@ -2913,4 +2919,174 @@ function _archiveSheetRows_(name, cut) {
   SpreadsheetApp.flush();
   sh.deleteRows(2, n);
   return n;
+}
+
+// ═══════════════ [v2.3] 🩺 ตรวจสุขภาพระบบ + ซ่อมได้ในแอป ═══════════════
+// Snaphub → เมนู 🩺 : เห็นทุกเรื่องที่อาจทำให้ระบบหยุด พร้อมปุ่มซ่อม ไม่ต้องเปิด Apps Script
+// ทุกคืนหลัง backup ระบบซ่อมเรื่องที่ซ่อมเองได้ (ตัวตั้งเวลาซ้ำ · ย้ายบันทึกเก่า) แล้วส่งอีเมลการ์ดถ้ายังมีเรื่องต้องดู
+var APP_VERSION = 'v2.3';
+var HEALTH_SHEETS = ['_Jobs', '_InstallLog', '_AICheckLog', '_AIApiLog', '_AuditLog', '_ProblemLog'];
+
+function _hItem_(id, title, status, detail, fix, fixLabel) {
+  return { id: id, title: title, status: status, detail: detail || '', fix: fix || '', fixLabel: fixLabel || '' };
+}
+function healthCheck(fresh) {
+  var cache = CacheService.getScriptCache();
+  if (!fresh) { var hit = cache.get('health_v1'); if (hit) { try { return JSON.parse(hit); } catch (e) {} } }
+  var items = [], now = Date.now();
+  var tz = 'Asia/Bangkok', fmt = function (d) { return Utilities.formatDate(d, tz, 'dd/MM HH:mm'); };
+
+  // 1) ล็อกอิน
+  var on = _authOn();
+  items.push(_hItem_('security', 'ระบบล็อกอิน', on ? 'ok' : 'bad',
+    on ? 'บังคับใช้อยู่ · แอดมิน ' + _adminList_().length + ' คน' : 'ยังไม่บังคับ — ใครที่รู้ลิงก์ระบบ สั่งลบ/แก้งานได้', on ? '' : 'openSec', 'ไปเปิดในเมนู 🔒'));
+
+  // 2) ตัวตั้งเวลา (backup ทุกคืน) + ตัวซ้ำ
+  var trig = {}; try { ScriptApp.getProjectTriggers().forEach(function (t) { var h = t.getHandlerFunction(); trig[h] = (trig[h] || 0) + 1; }); } catch (e) {}
+  var dup = Object.keys(trig).filter(function (h) { return trig[h] > 1; });
+  if (!trig.backupSystemSheets) items.push(_hItem_('backupTrigger', 'สำรองข้อมูล + ซ่อมตัวเองทุกคืน', 'bad', 'ยังไม่ได้ตั้งเวลา — ไม่มีสำรองข้อมูล และระบบไม่ดูแลตัวเอง', 'backupTrigger', 'ตั้งเวลาเลย'));
+  else if (dup.length) items.push(_hItem_('backupTrigger', 'ตัวตั้งเวลา', 'warn', 'มีตัวซ้ำ: ' + dup.join(', ') + ' (ทำงานซ้ำ เปลืองโควต้า)', 'dedupe', 'ลบตัวซ้ำ'));
+  else items.push(_hItem_('backupTrigger', 'สำรองข้อมูล + ซ่อมตัวเองทุกคืน', 'ok', 'ตั้งเวลาไว้แล้ว (03:00 น.)'));
+
+  // 3) สำรองล่าสุด
+  try {
+    var bfs = DriveApp.getRootFolder().getFoldersByName('PlanB_App_Backup'), last = '';
+    if (bfs.hasNext()) { var it = bfs.next().getFolders(); while (it.hasNext()) { var n = it.next().getName(); if (n > last) last = n; } }
+    var lastMs = last ? new Date(last.replace(/_(\d\d)(\d\d)$/, 'T$1:$2:00+07:00')).getTime() : 0;
+    var age = lastMs ? (now - lastMs) / 86400000 : 999;
+    items.push(_hItem_('backupLast', 'สำรองข้อมูลล่าสุด', age <= 2 ? 'ok' : 'bad', last ? last.replace('_', ' ') + (age > 2 ? ' — เกิน 2 วันแล้ว' : '') : 'ยังไม่เคยสำรอง', age <= 2 ? '' : 'backupNow', 'สำรองตอนนี้'));
+  } catch (e) { items.push(_hItem_('backupLast', 'สำรองข้อมูลล่าสุด', 'warn', 'เช็คไม่ได้: ' + e.message)); }
+
+  // 4) อีเมล
+  var q = -1; try { q = MailApp.getRemainingDailyQuota(); } catch (e) {}
+  var mErr = _props.getProperty('lastMailError') || '', mOk = _props.getProperty('lastMailOk') || '';
+  var mOkTH = ''; try { if (mOk) mOkTH = Utilities.formatDate(new Date(mOk), tz, 'yyyy-MM-dd HH:mm'); } catch (e) {}
+  var errNewer = mErr && (!mOkTH || mErr.substring(0, 16) > mOkTH);
+  items.push(_hItem_('mail', 'ส่งอีเมล', errNewer ? 'bad' : (q > -1 && q < 20 ? 'warn' : 'ok'),
+    (errNewer ? 'ล่าสุดส่งไม่สำเร็จ: ' + mErr.slice(0, 120) + ' · ' : '') + 'โควต้าวันนี้เหลือ ' + (q > -1 ? q : '?') + ' ฉบับ', 'mailTest', 'ส่งอีเมลทดสอบ'));
+
+  // 5) Drive
+  try {
+    var root = DriveApp.getFolderById(CONFIG.DRIVE_FOLDER_ID);
+    var used = DriveApp.getStorageUsed(), lim = DriveApp.getStorageLimit();
+    var pct = lim > 0 ? Math.round(used / lim * 100) : -1;
+    items.push(_hItem_('drive', 'พื้นที่ Google Drive', pct >= 95 ? 'bad' : pct >= 85 ? 'warn' : 'ok',
+      'โฟลเดอร์ "' + root.getName() + '" เปิดได้ · ใช้ไป ' + (pct > -1 ? pct + '% (' + (used / 1e9).toFixed(1) + ' / ' + (lim / 1e9).toFixed(0) + ' GB)' : (used / 1e9).toFixed(1) + ' GB (ไม่จำกัด)') +
+      (pct >= 85 ? ' — ใกล้เต็ม รูปใหม่จะเข้าไม่ได้' : '')));
+  } catch (e) { items.push(_hItem_('drive', 'โฟลเดอร์รูปใน Drive', 'bad', 'เปิดไม่ได้: ' + e.message)); }
+
+  // 6) ขนาดชีท
+  var big = [], tot = 0, sizes = {};
+  HEALTH_SHEETS.forEach(function (n) {
+    try { var ss = openNamedSS(n, null); if (!ss) return; var sh = ss.getActiveSheet(); var r = sh.getLastRow(), c = sh.getLastColumn(); sizes[n] = r; tot += r * c; if (r > 30000) big.push(n + ' ' + r.toLocaleString() + ' แถว'); } catch (e) {}
+  });
+  items.push(_hItem_('sheets', 'ขนาดชีทข้อมูล', big.length || tot > 4e6 ? 'warn' : 'ok',
+    (big.length ? 'ชีทใหญ่: ' + big.join(', ') + ' · ' : '') + 'รวม ' + Math.round(tot / 1000).toLocaleString() + 'k ช่อง จากที่ Google ให้ 10,000k',
+    big.length ? 'archive' : '', 'ย้ายบันทึกเก่าไป Archive'));
+
+  // 7) หุ่นยนต์ AI
+  try {
+    var lastCheck = '', lastPhoto = '';
+    var ai = openNamedSS('_AICheckLog', null);
+    if (ai) { var as = ai.getActiveSheet(), lr = as.getLastRow(); if (lr > 1) lastCheck = ymd_(as.getRange(lr, 1).getValue()); }
+    var il = openNamedSS('_InstallLog', null);
+    if (il) { var is = il.getActiveSheet(), lr2 = is.getLastRow(); if (lr2 > 1) lastPhoto = ymd_(is.getRange(lr2, 4).getValue()); }
+    var hasTok = !!_props.getProperty('GH_TOKEN');
+    var behind = lastPhoto && (!lastCheck || lastCheck.substring(0, 10) < lastPhoto) &&
+      (now - new Date(lastPhoto + 'T23:59:00+07:00').getTime()) > 86400000;
+    items.push(_hItem_('aibot', 'หุ่นยนต์ AI ตรวจรูป', behind ? 'bad' : (hasTok ? 'ok' : 'warn'),
+      'ตรวจล่าสุด ' + (lastCheck || '—') + ' · รูปเข้าล่าสุด ' + (lastPhoto || '—') +
+      (behind ? ' — ไม่ได้ตรวจเกิน 1 วัน (GitHub อาจปิดตัวตั้งเวลา หรือ SNAP_VIEW_KEY ผิด)' : '') +
+      (hasTok ? '' : ' · ยังไม่ใส่รหัสปลุกบอท (รูปเข้าแล้วต้องรอรอบ 30 นาที)'),
+      hasTok ? 'kickBot' : 'ghToken', hasTok ? 'ปลุกบอทตอนนี้' : 'ใส่รหัสปลุกบอท'));
+  } catch (e) { items.push(_hItem_('aibot', 'หุ่นยนต์ AI ตรวจรูป', 'warn', 'เช็คไม่ได้: ' + e.message)); }
+
+  // 8) Photo Index (ทำให้ดูรูป/PDF เร็ว)
+  try {
+    var il2 = openNamedSS('_InstallLog', null), miss = 0;
+    if (il2) { var v = il2.getActiveSheet().getDataRange().getValues(); for (var i = 1; i < v.length; i++) if (!v[i][7] || v[i][7] === '[]') miss++; }
+    items.push(_hItem_('index', 'สารบัญรูป (ทำให้ดูรูป/PDF เร็ว)', miss ? 'warn' : 'ok', miss ? 'จุดเก่า ' + miss + ' จุดยังไม่มีสารบัญรูป' : 'ครบทุกจุด', miss ? 'backfill' : '', 'สร้างสารบัญ'));
+  } catch (e) {}
+
+  // 9) Gemini
+  items.push(_hItem_('gemini', 'Gemini ร่างข้อความแจ้งช่าง', _props.getProperty('GEMINI_API_KEY') ? 'ok' : 'info',
+    _props.getProperty('GEMINI_API_KEY') ? 'ใส่คีย์แล้ว' + (_props.getProperty('GEMINI_MODEL') ? ' · รุ่น ' + _props.getProperty('GEMINI_MODEL') : '') : 'ไม่ได้ใส่คีย์ — ใช้ข้อความแม่แบบแทน (ใช้งานได้ปกติ)', _props.getProperty('GEMINI_API_KEY') ? '' : 'openSec', 'ใส่คีย์ในเมนู 🔒'));
+
+  var bad = items.filter(function (x) { return x.status === 'bad'; }).length, warn = items.filter(function (x) { return x.status === 'warn'; }).length;
+  var out = { ok: true, version: APP_VERSION, at: fmt(new Date()), bad: bad, warn: warn, items: items, sizes: sizes };
+  try { cache.put('health_v1', JSON.stringify(out), 600); } catch (e) {}
+  return out;
+}
+
+function healthFix(body) {
+  var id = String(body.fix || ''), msg = '';
+  try {
+    if (id === 'backupTrigger' || id === 'dedupe') {
+      var seen = {};
+      ScriptApp.getProjectTriggers().forEach(function (t) {
+        var h = t.getHandlerFunction();
+        if (seen[h]) ScriptApp.deleteTrigger(t); else seen[h] = 1;
+      });
+      if (!seen.backupSystemSheets) ScriptApp.newTrigger('backupSystemSheets').timeBased().everyDays(1).atHour(3).create();
+      msg = 'ตั้งเวลาเรียบร้อย · ไม่มีตัวซ้ำแล้ว';
+    } else if (id === 'backupNow') {
+      backupSystemSheets(); msg = 'สำรองข้อมูลแล้ว';
+    } else if (id === 'mailTest') {
+      var to = body._who || _ownerEmail_();
+      MailApp.sendEmail({ to: to, subject: '[Snaphub] ทดสอบส่งอีเมล ✓', htmlBody: _wrapMail_(
+        '<div style="font-family:Sarabun,Arial,sans-serif;padding:24px"><h2 style="margin:0 0 6px 0">✓ ระบบส่งอีเมลใช้งานได้</h2>' +
+        '<p style="margin:0;color:#555">ส่งจาก 🩺 ตรวจสุขภาพระบบ · ' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm') + '</p></div>') });
+      _props.setProperty('lastMailOk', new Date().toISOString()); _props.deleteProperty('lastMailError');
+      msg = 'ส่งอีเมลทดสอบไปที่ ' + to + ' แล้ว';
+    } else if (id === 'archive') {
+      var m = archiveOldLogs(); msg = 'ย้ายแล้ว: ' + Object.keys(m).map(function (k) { return k + ' ' + m[k]; }).join(' · ');
+    } else if (id === 'kickBot') {
+      try { CacheService.getScriptCache().remove('aibot_kick'); } catch (e) {}
+      var r = _kickAiBot_();
+      if (!r.ok) return json({ ok: false, error: 'ปลุกบอทไม่สำเร็จ (' + r.why + ') — รหัสปลุกบอทอาจหมดอายุ ใส่ใหม่ได้' });
+      msg = 'สั่งบอทตรวจแล้ว ดูผลในแท็บ Actions ของ GitHub';
+    } else if (id === 'ghToken') {
+      var tok = String(body.value || '').trim();
+      if (!/^(ghp_|github_pat_)[A-Za-z0-9_]{20,}$/.test(tok)) return json({ ok: false, error: 'รูปแบบรหัสไม่ถูกต้อง (ขึ้นต้นด้วย github_pat_ หรือ ghp_)' });
+      _props.setProperty('GH_TOKEN', tok);
+      try { CacheService.getScriptCache().remove('aibot_kick'); } catch (e) {}
+      var r2 = _kickAiBot_();
+      if (!r2.ok) { _props.deleteProperty('GH_TOKEN'); return json({ ok: false, error: 'รหัสใช้ไม่ได้ (' + r2.why + ') — ไม่ได้บันทึก' }); }
+      msg = 'บันทึกรหัสแล้ว และปลุกบอทสำเร็จ';
+    } else if (id === 'backfill') {
+      backfillPhotoIndex(); msg = 'สร้างสารบัญแล้ว (ถ้ายังเหลือ กดอีกครั้ง)';
+    } else return json({ ok: false, error: 'ไม่รู้จักคำสั่งซ่อม' });
+  } catch (e) { return json({ ok: false, error: e.message }); }
+  try { CacheService.getScriptCache().remove('health_v1'); } catch (e) {}
+  var h = healthCheck(true); h.msg = msg;
+  return json(h);
+}
+
+/** ทุกคืน (ต่อท้าย backup): ซ่อมเรื่องที่ซ่อมเองได้ แล้วแจ้งเจ้าของระบบเป็นการ์ดถ้ายังมีเรื่องต้องดู (สัปดาห์ละไม่เกิน 1 ครั้งต่อเรื่องเดิม) */
+function selfHeal() {
+  var fixed = [];
+  try {
+    var seen = {}, n = 0;
+    ScriptApp.getProjectTriggers().forEach(function (t) { var h = t.getHandlerFunction(); if (seen[h]) { ScriptApp.deleteTrigger(t); n++; } else seen[h] = 1; });
+    if (n) fixed.push('ลบตัวตั้งเวลาซ้ำ ' + n + ' ตัว');
+  } catch (e) {}
+  try { CacheService.getScriptCache().remove('health_v1'); } catch (e) {}
+  var h = healthCheck(true);
+  var bad = h.items.filter(function (x) { return x.status === 'bad'; });
+  var key = bad.map(function (x) { return x.id; }).sort().join(',');
+  var lastKey = _props.getProperty('heal_last_key') || '', lastAt = Number(_props.getProperty('heal_last_at') || 0);
+  if (!bad.length) { _props.deleteProperty('heal_last_key'); return { fixed: fixed, bad: 0 }; }
+  if (key === lastKey && Date.now() - lastAt < 7 * 86400000) return { fixed: fixed, bad: bad.length, mailed: false };
+  var rows = bad.map(function (x) {
+    return '<tr><td style="padding:10px 12px;border-bottom:1px solid #eee;font-weight:bold;white-space:nowrap">🔴 ' + esc_(x.title) + '</td>' +
+      '<td style="padding:10px 12px;border-bottom:1px solid #eee;color:#555">' + esc_(x.detail) + '</td></tr>';
+  }).join('');
+  var url = 'https://saranya-cmyk.github.io/installation-app/admin.html';
+  MailApp.sendEmail({ to: _ownerEmail_(), subject: '[Snaphub] 🩺 มี ' + bad.length + ' เรื่องต้องดู', htmlBody: _wrapMail_(
+    '<div style="font-family:Sarabun,Arial,sans-serif;padding:24px"><h2 style="margin:0 0 4px 0">🩺 ระบบมีเรื่องต้องดู</h2>' +
+    '<p style="margin:0 0 14px 0;color:#555">ตรวจอัตโนมัติ ' + esc_(h.at) + (fixed.length ? ' · ซ่อมเองแล้ว: ' + esc_(fixed.join(', ')) : '') + '</p>' +
+    '<table style="width:100%;border-collapse:collapse;border:1px solid #e5e5e5;font-size:13px">' + rows + '</table>' +
+    '<p style="margin:16px 0 0 0"><a href="' + url + '" style="background:' + PLANB_BLUE + ';color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block">เปิด Snaphub → 🩺 กดซ่อม</a></p></div>') });
+  _props.setProperty('heal_last_key', key); _props.setProperty('heal_last_at', String(Date.now()));
+  return { fixed: fixed, bad: bad.length, mailed: true };
 }
