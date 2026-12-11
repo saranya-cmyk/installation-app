@@ -294,8 +294,15 @@ const trashed = [];
 const mkFile = (id, hoursAgo) => ({ getName: () => 'P1_' + id + '.jpg', getDateCreated: () => new Date(Date.now() - hoursAgo * 3600000), setTrashed: () => trashed.push(id) });
 const files = { new1: mkFile('new1', 2), old1: mkFile('old1', 24 * 10) };
 DriveApp.getFileById = id => files[id];
-deletePhotosFn({ code: 'P1', fileIds: ['new1', 'old1'], _role: '' });
+files.other = mkFile('other', 1);   // ไฟล์ใหม่ชื่อคล้ายกัน แต่ไม่ได้ส่งเข้างานนี้
+const keepIdx = _jobCodeImgIds_;
+_jobCodeImgIds_ = (jobId, code) => jobId === 'J1' && code === 'P1' ? { new1: 1, old1: 1 } : {};
+deletePhotosFn({ code: 'P1', jobId: 'J1', fileIds: ['new1', 'old1', 'other'], _role: '' });
 t('ช่าง (ไม่ล็อกอิน) ลบได้แค่รูปที่ส่งไม่เกิน 3 วัน รูปเก่ากว่านั้นลบไม่ได้', trashed.join() === 'new1');
+t('[v2.3] ช่างลบไฟล์ที่ไม่ได้ส่งเข้างานนี้ไม่ได้ แม้ชื่อขึ้นต้นด้วย Code เดียวกัน', trashed.indexOf('other') < 0);
+deletePhotosFn({ code: 'P1', fileIds: ['other'], _role: '' });
+t('[v2.3] ช่างไม่ระบุงาน → ลบอะไรไม่ได้', trashed.indexOf('other') < 0);
+_jobCodeImgIds_ = keepIdx;
 deletePhotosFn({ code: 'P1', fileIds: ['old1'], _role: 'admin' });
 t('แอดมินลบรูปเก่าได้', trashed.join() === 'new1,old1');
 disableSecurity();
