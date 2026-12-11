@@ -1,6 +1,7 @@
 /**
  * Installation App — Backend (Apps Script)
- * VERSION: v2.0 — Production Hardened
+ * VERSION: v2.2 — ใช้ยาวหลายปี: ค้นรูปเฉพาะเดือนของงาน · ย้ายบันทึกเก่าไป Archive อัตโนมัติ
+ *          v2.0 — Production Hardened
  *
  * การแก้ไขจาก v1:
  *  [P1] รูปไม่หายข้าม batch      — ใช้ session token + cache นับ index ต่อเนื่อง
@@ -1011,7 +1012,7 @@ function upsertInstallLog(jobId, installer, dateStr, codes) {
  * ค้นหาไฟล์รูปของ code ทุกชั้นความลึก รองรับทุกโครงสร้าง (เก่า/กลาง/ใหม่)
  * คืนค่า [{ file, date }] โดย date = ชื่อโฟลเดอร์วันที่ (yyyy-MM-dd) ที่ไฟล์อยู่ข้างใน
  */
-function findPhotoEntries(codeStr) {
+function findPhotoEntries(codeStr, months) {   // months = { 'MM.yyyy': 1 } → ค้นเฉพาะเดือนเหล่านั้น (ไม่ส่ง = ทุกเดือน)
   var entries = [];
   var root = DriveApp.getFolderById(CONFIG.DRIVE_FOLDER_ID);
   var prefix = String(codeStr).trim().toUpperCase() + '_';
@@ -1037,17 +1038,62 @@ function findPhotoEntries(codeStr) {
     }
   }
 
-  var months = root.getFolders();
-  while (months.hasNext()) {
-    var m = months.next();
-    if (/^[0-9]{2}[.][0-9]{4}$/.test(m.getName())) search(m, 0, null);
+  var mIt = root.getFolders();
+  while (mIt.hasNext()) {
+    var m = mIt.next(), mn = m.getName();
+    if (/^[0-9]{2}[.][0-9]{4}$/.test(mn) && (!months || months[mn])) search(m, 0, null);
   }
   return entries;
 }
 
+/** [v2.2] เดือน ('MM.yyyy') ที่ต้องค้นรูปของงาน — ช่วงวันงาน ถอย 1 เดือน ไปข้างหน้า 2 เดือน
+ *  ไม่ไล่ทั้ง Drive ทุกปี → ช้าลงเรื่อยๆ และไม่ปนรูปจุดเดียวกันของปีก่อน */
+function _monthsRange_(ds, de) {
+  var now = new Date(), out = {};
+  var s = ds ? new Date(ds + 'T00:00:00+07:00') : null, e = de ? new Date(de + 'T00:00:00+07:00') : null;
+  if (!s || isNaN(s.getTime())) s = e && !isNaN(e.getTime()) ? e : now;
+  if (!e || isNaN(e.getTime())) e = s;
+  var y = Number(Utilities.formatDate(s, 'Asia/Bangkok', 'yyyy')), mo = Number(Utilities.formatDate(s, 'Asia/Bangkok', 'MM')) - 1;   // ถอย 1 เดือน
+  var ey = Number(Utilities.formatDate(e, 'Asia/Bangkok', 'yyyy')), em = Number(Utilities.formatDate(e, 'Asia/Bangkok', 'MM')) + 2;   // ไปข้างหน้า 2 เดือน
+  for (var n = 0; n < 36; n++) {
+    var yy = y + Math.floor((mo - 1) / 12), mm = ((mo - 1) % 12 + 12) % 12 + 1;
+    if (yy * 12 + mm > ey * 12 + em) break;
+    out[(mm < 10 ? '0' : '') + mm + '.' + yy] = 1;
+    mo++;
+  }
+  return out;
+}
+function _jobMonths_(jobId) {
+  if (!jobId) return null;
+  try {
+    var rows = getJobSheet().getDataRange().getValues();
+    for (var i = 1; i < rows.length; i++) if (String(rows[i][0]) === String(jobId)) return _monthsRange_(ymd_(rows[i][4]), ymd_(rows[i][5]));
+  } catch (e) {}
+  return null;
+}
+function _recentMonths_(n) {
+  var now = new Date(), s = new Date(now.getTime() - n * 31 * 86400000);
+  return _monthsRange_(Utilities.formatDate(s, 'Asia/Bangkok', 'yyyy-MM-dd'), Utilities.formatDate(now, 'Asia/Bangkok', 'yyyy-MM-dd'));
+}
+/** รูปจาก Photo Index โดยตรง (เร็ว ไม่ต้องไล่ Drive) */
+function _entriesFromIds_(ids) {
+  var out = [], dateRe = /^\d{4}-\d{2}-\d{2}$/;
+  Object.keys(ids).forEach(function (id) {
+    try {
+      var f = DriveApp.getFileById(id);
+      if (f.isTrashed()) return;
+      var d = '', ps = f.getParents();
+      while (ps.hasNext()) { var pn = ps.next().getName(); if (dateRe.test(pn)) { d = pn; break; } }
+      if (!d) d = Utilities.formatDate(f.getDateCreated(), 'Asia/Bangkok', 'yyyy-MM-dd');
+      out.push({ file: f, date: d });
+    } catch (e) {}
+  });
+  return out;
+}
+
 /** [P6] เอาเฉพาะรูปของ "วันที่ล่าสุด" ของ code นั้น เรียงตามชื่อไฟล์ */
-function latestPhotoEntries(codeStr) {
-  var entries = findPhotoEntries(codeStr);
+function latestPhotoEntries(codeStr, months) {
+  var entries = findPhotoEntries(codeStr, months);
   if (!entries.length) return [];
   var maxDate = '';
   entries.forEach(function(e){ if (e.date > maxDate) maxDate = e.date; });
@@ -1080,8 +1126,11 @@ function getPhotos(params) {
       allow = _jobCodeImgIds_(String(params.jobId), code);
       if (!Object.keys(allow).length) return json({ photos: [], note: 'ไม่พบรูปของ ' + code });
     }
-    var entries = findPhotoEntries(code);
-    if (allow) entries = entries.filter(function(en){ return allow[en.file.getId()]; });
+    // [v2.2] มีงาน → ใช้ Photo Index ของงานนั้น (เร็ว · ไม่ปนรูปจุดเดียวกันของงาน/ปีอื่น)
+    var entries;
+    if (!allow && params.jobId) allow = _jobCodeImgIds_(String(params.jobId), code);
+    if (allow && Object.keys(allow).length) entries = _entriesFromIds_(allow);
+    else entries = findPhotoEntries(code, params.jobId ? _jobMonths_(params.jobId) : _recentMonths_(6));
     if (!entries.length) return json({ photos: [], note: 'ไม่พบรูปของ '+code });
     // เรียง: วันที่ใหม่สุดก่อน แล้วตามชื่อไฟล์
     entries.sort(function(a,b){
@@ -1108,7 +1157,7 @@ function getPhotoThumbs(params) {
   try {
     var code = String(params.code || '').trim();
     if (!code) return json({ thumbs: [] });
-    var entries = findPhotoEntries(code);
+    var entries = findPhotoEntries(code, params.jobId ? _jobMonths_(params.jobId) : _recentMonths_(6));
     var out = [];
     for (var i = 0; i < entries.length && out.length < 6; i++) {
       var f = entries[i].file;
@@ -1135,7 +1184,9 @@ function _aiPhotoIndex() {
   var ss = openNamedSS('_InstallLog', null);
   if (!ss) return idx;
   var rows = ss.getActiveSheet().getDataRange().getValues();
+  var cut = _props.getProperty('AI_ARCHIVED_BEFORE') || '';   // [v2.2] รูปเก่ากว่านี้ผลตรวจถูกย้ายไปชีท Archive แล้ว → ไม่ต้องตรวจซ้ำ
   for (var i = 1; i < rows.length; i++) {
+    if (cut && ymd_(rows[i][3]) && ymd_(rows[i][3]) < cut) continue;
     var ids = [];
     try { ids = JSON.parse(rows[i][7] || '[]'); } catch (e) {}
     for (var k = 0; k < ids.length; k++) {
@@ -1771,10 +1822,11 @@ function getPortalData(p) {
         }
       }
       if (needWalk) {
+        var jm = _monthsRange_(job.dateStart, job.dateEnd);   // [v2.2] เฉพาะเดือนของงานนี้
         var months = root.getFolders();
         while (months.hasNext()) {
           var mo = months.next();
-          if (/^[0-9]{2}[.][0-9]{4}$/.test(mo.getName())) walk(mo, 0, null);
+          if (/^[0-9]{2}[.][0-9]{4}$/.test(mo.getName()) && jm[mo.getName()]) walk(mo, 0, null);
         }
       }
 
@@ -1825,6 +1877,7 @@ function createSalesPDF(body) {
     var media     = body.media     || '';
     var dateStart = body.dateStart || '';
     var dateEnd   = body.dateEnd   || '';
+    var pdfMonths;   // [v2.2] เดือนที่ค้นรูปสำรอง (คำนวณครั้งเดียวเมื่อจำเป็น)
 
     function fmtDate(d) {
       if (!d) return '';
@@ -1886,7 +1939,8 @@ function createSalesPDF(body) {
           }
         }
         if (!files.length) {
-          var latest = latestPhotoEntries(codeInfo.code);
+          if (pdfMonths === undefined) pdfMonths = (dateStart || dateEnd) ? _monthsRange_(String(dateStart).substring(0, 10), String(dateEnd).substring(0, 10)) : _recentMonths_(6);
+          var latest = latestPhotoEntries(codeInfo.code, pdfMonths);
           files = latest.slice(0, 2).map(function(e){ return e.file; });
         }
       } catch(e) { skipped.push(codeInfo.code); continue; }
@@ -2176,6 +2230,7 @@ function backupSystemSheets() {
   while (subs.hasNext()) list.push(subs.next());
   list.sort(function(a,b){ return a.getName() < b.getName() ? -1 : 1; });
   while (list.length > BACKUP_KEEP) { try { list.shift().setTrashed(true); } catch(e) {} }
+  try { archiveOldLogs(); } catch (e) { Logger.log('archiveOldLogs: ' + e.message); }
   Logger.log('✅ Backup เสร็จ: ' + stamp + ' (' + copied + ' ชีท) — เก็บย้อนหลัง ' + Math.min(list.length, BACKUP_KEEP) + ' ชุด');
 }
 
@@ -2820,4 +2875,42 @@ function approveSend(p) {
     try { var jr2 = findJobRow(p.jobId || ''); if (jr2 && /^sending/.test(String(jr2.values[11]))) jr2.sh.getRange(jr2.row, 12).setValue('pending'); } catch(e) {}
     return page('เกิดข้อผิดพลาด', err.message + '<br>ลองกดปุ่มในอีเมลอีกครั้ง หรือติดต่อผู้ดูแลระบบค่ะ', false);
   }
+}
+
+// ═══════════════ [v2.2] ดูแลระยะยาว: ย้ายบันทึกเก่ากว่า 13 เดือนไปชีท Archive ═══════════════
+// ชีทบันทึก (AI ตรวจรูป · การเรียก AI · ใครทำอะไร) โตทุกวันและถูกอ่านทั้งชีททุกครั้ง → ใช้ไปหลายปีจะช้าจนหมดเวลา
+// รันเองต่อท้าย backup ทุกคืน (ไม่ต้องตั้งอะไรเพิ่ม) · ข้อมูลไม่หาย ย้ายไปไฟล์ "_Archive_ชื่อชีท" ในโฟลเดอร์เดียวกัน
+// _InstallLog / _Jobs ไม่ย้าย — Portal ของงานเก่ายังเปิดดูได้ตามเดิม
+var ARCHIVE_AFTER_DAYS = 400;
+function archiveOldLogs() {
+  var cutDate = new Date(Date.now() - ARCHIVE_AFTER_DAYS * 86400000);
+  var cut = Utilities.formatDate(cutDate, 'Asia/Bangkok', 'yyyy-MM-dd');
+  var moved = {};
+  ['_AICheckLog', '_AIApiLog', '_AuditLog'].forEach(function (name) {
+    try { moved[name] = _archiveSheetRows_(name, cut); } catch (e) { Logger.log('archive ' + name + ': ' + e.message); }
+  });
+  if (moved._AICheckLog > 0) _props.setProperty('AI_ARCHIVED_BEFORE', cut);
+  Logger.log('🗄️ Archive (ก่อน ' + cut + '): ' + JSON.stringify(moved));
+  return moved;
+}
+function _archiveSheetRows_(name, cut) {
+  var ss = openNamedSS(name, null); if (!ss) return 0;
+  var sh = ss.getActiveSheet(), last = sh.getLastRow();
+  if (last < 2) return 0;
+  var width = sh.getLastColumn();
+  var dates = sh.getRange(2, 1, Math.min(last - 1, 20000), 1).getValues();   // คอลัมน์แรก = เวลา · เรียงตามเวลาที่บันทึก
+  var n = 0;
+  while (n < dates.length) {
+    var d = ymd_(dates[n][0]);
+    if (!d || d >= cut) break;
+    n++;
+  }
+  if (!n) return 0;
+  var header = sh.getRange(1, 1, 1, width).getValues()[0];
+  var arc = openNamedSS('_Archive' + name, header).getActiveSheet();
+  var data = sh.getRange(2, 1, n, width).getValues();
+  arc.getRange(arc.getLastRow() + 1, 1, n, width).setValues(data);
+  SpreadsheetApp.flush();
+  sh.deleteRows(2, n);
+  return n;
 }
