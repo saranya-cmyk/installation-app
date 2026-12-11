@@ -306,13 +306,15 @@ t('disableSecurity → ใช้งานได้ทันที (ฉุกเ�
   const keepFind = findPhotoEntries, keepOpen = openNamedSS;
   const mk = (id) => ({ file: { getId: () => id, getName: () => 'DP1_' + id + '.jpg', setSharing(){} }, date: '2026-10-09' });
   findPhotoEntries = () => [mk('A1'), mk('B9')];   // B9 = รูปจุดเดียวกันของงานอื่น
+  const keepGet = DriveApp.getFileById;   // [v2.2] มีงาน → ดึงจาก Photo Index ตรงๆ
+  DriveApp.getFileById = id => Object.assign(mk(id).file, { isTrashed: () => false, getDateCreated: () => new Date(), getParents: () => ({ n: 0, hasNext() { return this.n++ < 1; }, next: () => ({ getName: () => '2026-10-09' }) }) });
   openNamedSS = (n) => n === '_InstallLog' ? { getActiveSheet: () => ({ getDataRange: () => ({ getValues: () => [[], ['J1', 'DP1', 'ช่าง', '', 1, '', '', '["A1"]'], ['J2', 'DP1', 'ช่าง', '', 1, '', '', '["B9"]']] }) }) } : null;
   const pub = JSON.parse(getPhotos({ code: 'DP1', jobId: 'J1', _field: '1' }).getContent());
   const noJob = JSON.parse(getPhotos({ code: 'DP1', _field: '1' }).getContent());
   const adm = JSON.parse(getPhotos({ code: 'DP1' }).getContent());
   t('แอปช่าง: เห็นเฉพาะรูปที่ส่งเข้างานนั้น · ไม่ระบุงาน = ไม่ได้รูป · แอดมินเห็นทั้งหมด', pub.photos.length === 1 && pub.photos[0].id === 'A1' && noJob.photos.length === 0 && adm.photos.length === 2);
   t('ลิงก์ลูกค้า (Portal key) สุ่มแบบปลอดภัย ยาว 20 ตัว', /^[0-9a-f]{20}$/.test(genPortalKey()) && genPortalKey() !== genPortalKey());
-  findPhotoEntries = keepFind; openNamedSS = keepOpen;
+  findPhotoEntries = keepFind; openNamedSS = keepOpen; DriveApp.getFileById = keepGet;
 }
 // ── ปลุกหุ่นยนต์ AI ทันทีที่รูปเข้า (GitHub Actions workflow_dispatch) ──
 {
