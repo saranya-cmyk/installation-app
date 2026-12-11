@@ -368,7 +368,7 @@ var SNAP_AUTH = {"role": "admin", "key": "snapAuth_admin", "title": "Snaphub · 
   <div class="bar-title"><span class="lg-snap">SNAP</span><span class="lg-hub">HUB</span></div>
   <div style="display:flex;align-items:center;gap:8px">
     <div id="newPhotoBadge" style="display:none;background:#ff4444;color:#fff;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:600">🔔 มีรูปใหม่</div>
-    <div style="display:flex;gap:8px;align-items:center"><button type="button" onclick="secMenu()" title="ความปลอดภัย" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🔒</button><div class="admin-badge">Admin Only</div><span title="เวอร์ชัน Snaphub" style="font-size:10px;color:#888;border:1px solid #333;border-radius:20px;padding:3px 8px">v2.2</span></div>
+    <div style="display:flex;gap:8px;align-items:center"><button type="button" id="hlBtn" onclick="healthMenu()" title="ตรวจสุขภาพระบบ" style="position:relative;background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🩺<span id="hlDot" style="display:none;position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;border-radius:8px;background:#e5484d;color:#fff;font-size:10px;line-height:16px;font-weight:700;padding:0 3px"></span></button><button type="button" onclick="secMenu()" title="ความปลอดภัย" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🔒</button><div class="admin-badge">Admin Only</div><span title="เวอร์ชัน Snaphub" style="font-size:10px;color:#888;border:1px solid #333;border-radius:20px;padding:3px 8px">v2.3</span></div>
   </div>
 </div>
 <div class="tabs">
@@ -3219,6 +3219,72 @@ setTimeout(function() {
 
 <script>
 // ═══ เมนู 🔒 ความปลอดภัย (แอดมิน) — เปิด/ปิดการบังคับล็อกอิน · ลิงก์จอ War Room · เปลี่ยนรหัสผ่าน ═══
+// ═══════════ 🩺 ตรวจสุขภาพระบบ (v2.3) ═══════════
+var SNAPHUB_VERSION = 'v2.3';
+function hlEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function hlPost(body) { return fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { return r.json(); }); }
+function hlDot(d) {
+  var dot = document.getElementById('hlDot'); if (!dot || !d || !d.items) return;
+  var n = (d.bad || 0) + (d.version && d.version !== SNAPHUB_VERSION ? 1 : 0);
+  dot.style.display = n ? 'block' : 'none'; dot.textContent = n;
+}
+function healthPeek() { hlPost({ action: 'healthCheck' }).then(function (d) { if (d && d.ok) hlDot(d); }).catch(function () {}); }
+function healthMenu() {
+  var old = document.getElementById('hlModal'); if (old) old.remove();
+  var m = document.createElement('div'); m.id = 'hlModal';
+  m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+  m.innerHTML = '<div id="hlBox" style="background:#171717;border:1px solid #2c2c2c;border-radius:16px;padding:20px;width:100%;max-width:480px;max-height:90vh;overflow:auto;color:#eee;font-size:14px"><div style="text-align:center;color:#888;padding:20px">⏳ กำลังตรวจ…</div></div>';
+  m.addEventListener('click', function (e) { if (e.target === m) m.remove(); });
+  document.body.appendChild(m);
+  hlCall({ action: 'healthCheck', fresh: true });
+}
+function hlCall(body, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'กำลังทำ…'; }
+  hlPost(body).then(hlRender).catch(function () { var b = document.getElementById('hlBox'); if (b) b.innerHTML = '<div style="color:#ff8a80;padding:12px">เชื่อมต่อไม่ได้ — ลองใหม่</div>'; });
+}
+function hlFix(id, btn) {
+  if (id === 'openSec') { var mm = document.getElementById('hlModal'); if (mm) mm.remove(); secMenu(); return; }
+  if (id === 'ghToken') {
+    var v = prompt('วางรหัส GitHub (Fine-grained token ของ repo installation-app · สิทธิ์ Actions: Read and write)\nสร้างได้ที่ github.com → Settings → Developer settings → Personal access tokens');
+    if (!v) return; hlCall({ action: 'healthFix', fix: 'ghToken', value: v.trim() }, btn); return;
+  }
+  if (id === 'backupNow' || id === 'backfill') { if (!confirm('ใช้เวลาได้ถึง 5 นาที รอจนเสร็จนะคะ — เริ่มเลยไหม?')) return; }
+  hlCall({ action: 'healthFix', fix: id }, btn);
+}
+function hlRender(d) {
+  var box = document.getElementById('hlBox'); if (!box) return;
+  if (!d || d.error === 'unknown action') { box.innerHTML = '<div style="color:#ff8a80;padding:12px">ต้องวาง Code.gs ' + SNAPHUB_VERSION + ' ใน Apps Script แล้ว Deploy เป็น New version ก่อน</div>'; return; }
+  if (d.auth) { box.innerHTML = '<div style="color:#ff8a80;padding:12px">กรุณาเข้าสู่ระบบแอดมินก่อน</div>'; return; }
+  if (!d.ok && !d.items) {
+    var keep = window._hlLast; if (keep) { keep = Object.assign({}, keep, { err: d.error }); d = keep; }
+    else { box.innerHTML = '<div style="color:#ff8a80;padding:12px">' + hlEsc(d.error || 'ใช้งานไม่ได้') + '</div>'; return; }
+  }
+  window._hlLast = d; hlDot(d);
+  var C = { ok: ['#13261a', '#2e6b40', '🟢'], warn: ['#2a2410', '#6b5a1f', '🟡'], bad: ['#2c1515', '#7a2e2e', '🔴'], info: ['#1a1f2a', '#2f3d5c', 'ℹ️'] };
+  var items = d.items.slice();
+  if (d.version && d.version !== SNAPHUB_VERSION) items.unshift({ status: 'bad', title: 'เวอร์ชันไม่ตรงกัน', detail: 'หน้าแอป ' + SNAPHUB_VERSION + ' แต่ Apps Script เป็น ' + d.version + ' — วาง Code.gs ตัวล่าสุดแล้ว Deploy → New version' });
+  var order = { bad: 0, warn: 1, info: 2, ok: 3 };
+  items.sort(function (a, b) { return order[a.status] - order[b.status]; });
+  var head = d.bad ? '🔴 มี ' + d.bad + ' เรื่องต้องแก้' : (d.warn ? '🟡 ใช้งานได้ · มี ' + d.warn + ' เรื่องควรดู' : '🟢 ระบบปกติทุกอย่าง');
+  box.innerHTML =
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><div style="font-size:17px;font-weight:700">🩺 ตรวจสุขภาพระบบ</div>' +
+      '<button onclick="document.getElementById(\'hlModal\').remove()" style="background:none;border:0;color:#888;font-size:22px;cursor:pointer">×</button></div>' +
+    '<div style="font-size:14px;font-weight:600;margin-bottom:4px">' + head + '</div>' +
+    '<div style="color:#888;font-size:11px;margin-bottom:12px">ตรวจเมื่อ ' + hlEsc(d.at) + ' · Apps Script ' + hlEsc(d.version || '?') + ' · ระบบซ่อมเรื่องพื้นฐานเองทุกคืน และส่งอีเมลถ้ามีเรื่องต้องดู</div>' +
+    (d.msg ? '<div style="padding:10px;border-radius:8px;background:#13261a;border:1px solid #2e6b40;margin-bottom:10px;font-size:13px">✓ ' + hlEsc(d.msg) + '</div>' : '') +
+    (d.err ? '<div style="padding:10px;border-radius:8px;background:#2c1515;border:1px solid #7a2e2e;margin-bottom:10px;font-size:13px">⚠️ ' + hlEsc(d.err) + '</div>' : '') +
+    items.map(function (x) {
+      var c = C[x.status] || C.info;
+      return '<div style="padding:11px 12px;border-radius:10px;background:' + c[0] + ';border:1px solid ' + c[1] + ';margin-bottom:8px">' +
+        '<div style="display:flex;justify-content:space-between;gap:10px;align-items:center">' +
+          '<div style="font-weight:600">' + c[2] + ' ' + hlEsc(x.title) + '</div>' +
+          (x.fix ? '<button onclick="hlFix(\'' + x.fix + '\',this)" style="flex:0 0 auto;padding:6px 12px;border-radius:8px;border:0;background:' + (x.status === 'bad' ? '#c8f031;color:#111' : '#333;color:#ddd') + ';font-weight:700;cursor:pointer;font-size:12px;font-family:inherit">' + hlEsc(x.fixLabel || 'ซ่อม') + '</button>' : '') +
+        '</div><div style="color:#bbb;font-size:12px;margin-top:4px;line-height:1.5">' + hlEsc(x.detail) + '</div></div>';
+    }).join('') +
+    '<button onclick="hlCall({action:\'healthCheck\',fresh:true},this)" style="width:100%;padding:11px;border-radius:10px;border:1px solid #444;background:transparent;color:#ddd;font-size:13px;cursor:pointer;margin-top:4px;font-family:inherit">🔄 ตรวจใหม่</button>';
+}
+setTimeout(healthPeek, 4000);
+
 function secMenu() {
   var old = document.getElementById('secModal'); if (old) old.remove();
   var m = document.createElement('div');
