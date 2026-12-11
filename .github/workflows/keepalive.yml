@@ -1,0 +1,29 @@
+name: keepalive
+# GitHub จะปิด "รันตามเวลา" (หุ่นยนต์ AI ตรวจรูป ai-check) อัตโนมัติ ถ้า repo ไม่มีความเคลื่อนไหว 60 วัน — ปิดเงียบๆ ไม่มีใครรู้
+# ไฟล์นี้เช็คทุกวันจันทร์: ถ้าไม่มี commit เกิน 45 วัน จะทำ commit ว่าง 1 ครั้ง (ไม่แก้ไฟล์ใดๆ) ให้ระบบนับว่ายังใช้งานอยู่
+on:
+  schedule:
+    - cron: '17 2 * * 1'     # จันทร์ 09:17 น. เวลาไทย
+  workflow_dispatch:
+
+permissions:
+  contents: write           # ต้องเขียนได้เพื่อทำ commit ว่าง — ไม่มีขั้นตอนติดตั้งโปรแกรมภายนอกในไฟล์นี้
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: commit ว่าง ถ้าเงียบเกิน 45 วัน
+        run: |
+          last=$(git log -1 --format=%ct)
+          days=$(( ( $(date +%s) - last ) / 86400 ))
+          echo "commit ล่าสุดเมื่อ $days วันก่อน"
+          if [ "$days" -ge 45 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "keepalive: กันหุ่นยนต์ AI ถูกปิดอัตโนมัติ"
+            git push
+          else
+            echo "ยังไม่ถึง 45 วัน ไม่ต้องทำอะไร"
+          fi
