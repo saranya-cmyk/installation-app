@@ -368,7 +368,7 @@ var SNAP_AUTH = {"role": "admin", "key": "snapAuth_admin", "title": "Snaphub · 
   <div class="bar-title"><span class="lg-snap">SNAP</span><span class="lg-hub">HUB</span></div>
   <div style="display:flex;align-items:center;gap:8px">
     <div id="newPhotoBadge" style="display:none;background:#ff4444;color:#fff;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:600">🔔 มีรูปใหม่</div>
-    <div style="display:flex;gap:8px;align-items:center"><button type="button" id="hlBtn" onclick="healthMenu()" title="ตรวจสุขภาพระบบ" style="position:relative;background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🩺<span id="hlDot" style="display:none;position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;border-radius:8px;background:#e5484d;color:#fff;font-size:10px;line-height:16px;font-weight:700;padding:0 3px"></span></button><button type="button" onclick="secMenu()" title="ความปลอดภัย" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🔒</button><div class="admin-badge">Admin Only</div><span title="เวอร์ชัน Snaphub" style="font-size:10px;color:#888;border:1px solid #333;border-radius:20px;padding:3px 8px">v2.3</span></div>
+    <div style="display:flex;gap:8px;align-items:center"><button type="button" id="hlBtn" onclick="healthMenu()" title="ตรวจสุขภาพระบบ" style="position:relative;background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🩺<span id="hlDot" style="display:none;position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;border-radius:8px;background:#e5484d;color:#fff;font-size:10px;line-height:16px;font-weight:700;padding:0 3px"></span></button><button type="button" onclick="setMenu()" title="ตั้งค่า" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">⚙️</button><button type="button" onclick="secMenu()" title="ความปลอดภัย" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🔒</button><div class="admin-badge">Admin Only</div><span title="เวอร์ชัน Snaphub" style="font-size:10px;color:#888;border:1px solid #333;border-radius:20px;padding:3px 8px">v2.4</span></div>
   </div>
 </div>
 <div class="tabs">
@@ -2662,6 +2662,8 @@ var AIQ_LABELS = [   // min = ความมั่นใจขั้นต่�
 var AIQ_AUTO = window.innerWidth >= 900 && !/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)); // มือถือไม่ตรวจเอง กันโหลด 100 MB ผ่านเน็ตมือถือ
 var _aiqPipe = null, _aiqBusy = false, _aiqState = { pending: [], flags: [], stats: {} }, _aiqJob = null, _aiqThumbCache = {};
 
+// [v2.4] ความไว AI ตั้งได้ในแอป (⚙️) — เซิร์ฟเวอร์ส่งค่ามากับ aiPending
+function aiqApplyMin(m) { if (!m) return; AIQ_LABELS.forEach(function (l) { if (l.kind && m[l.kind]) l.min = Number(m[l.kind]); }); }
 function aiqChip(text, warn) {
   var c = document.getElementById('aiqChip');
   if (!text) { c.style.display = 'none'; return; }
@@ -2869,6 +2871,7 @@ function aiqFetchState() {
   return fetch(SCRIPT_URL + '?action=aiPending').then(function(r){ return r.json(); })
     .then(function(d) {
       if (!d.error) {
+        aiqApplyMin(d.aiMin);
         var changed = JSON.stringify(d.byJob || {}) !== JSON.stringify(_aiqState.byJob || {});
         _aiqState = d;
         if (changed && typeof renderJobCards === 'function') { try { renderJobCards(); } catch (e) {} }  // อัปเดตบรรทัด AI บนการ์ดงาน
@@ -3219,8 +3222,66 @@ setTimeout(function() {
 
 <script>
 // ═══ เมนู 🔒 ความปลอดภัย (แอดมิน) — เปิด/ปิดการบังคับล็อกอิน · ลิงก์จอ War Room · เปลี่ยนรหัสผ่าน ═══
+// ═══════════ ⚙️ ตั้งค่า (v2.4) — แก้ในแอป ไม่ต้องแก้โค้ด ═══════════
+var _setData = null;
+function setMenu() {
+  var old = document.getElementById('setModal'); if (old) old.remove();
+  var m = document.createElement('div'); m.id = 'setModal';
+  m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+  m.innerHTML = '<div id="setBox" style="background:#171717;border:1px solid #2c2c2c;border-radius:16px;padding:20px;width:100%;max-width:480px;max-height:90vh;overflow:auto;color:#eee;font-size:14px"><div style="text-align:center;color:#888;padding:20px">⏳ กำลังโหลด…</div></div>';
+  m.addEventListener('click', function (e) { if (e.target === m) m.remove(); });
+  document.body.appendChild(m);
+  setCall({ action: 'settingsGet' });
+}
+function setCall(body, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'กำลังบันทึก…'; }
+  hlPost(body).then(setRender).catch(function () { var b = document.getElementById('setBox'); if (b) b.innerHTML = '<div style="color:#ff8a80;padding:12px">เชื่อมต่อไม่ได้ — ลองใหม่</div>'; });
+}
+function setRender(d) {
+  var box = document.getElementById('setBox'); if (!box) return;
+  if (!d || d.error === 'unknown action') { box.innerHTML = '<div style="color:#ff8a80;padding:12px">ต้องวาง Code.gs ' + SNAPHUB_VERSION + ' ใน Apps Script แล้ว Deploy เป็น New version ก่อน</div>'; return; }
+  if (d.auth) { box.innerHTML = '<div style="color:#ff8a80;padding:12px">กรุณาเข้าสู่ระบบแอดมินก่อน</div>'; return; }
+  if (!d.ok) { if (_setData) { var keep = Object.assign({}, _setData, { err: d.error }); d = keep; } else { box.innerHTML = '<div style="color:#ff8a80;padding:12px">' + hlEsc(d.error || 'ใช้งานไม่ได้') + '</div>'; return; } }
+  else _setData = d;
+  try { aiqApplyMin(d.ai); } catch (e) {}
+  var IN = 'width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #333;background:#0f0f0f;color:#fff;font-size:14px;font-family:inherit';
+  var BT = 'width:100%;padding:11px;border-radius:10px;border:0;background:#c8f031;color:#111;font-weight:700;cursor:pointer;margin-top:8px;font-family:inherit;font-size:14px';
+  var H = function (t, sub) { return '<div style="margin-top:18px;font-weight:700">' + t + '</div>' + (sub ? '<div style="color:#999;font-size:12px;margin:3px 0 8px;line-height:1.5">' + sub + '</div>' : ''); };
+  var pct = function (v) { return Math.round(Number(v) * 100); };
+  var slider = function (k, label, hint) {
+    var v = pct(d.ai[k]), def = pct(d.aiDef[k]);
+    return '<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>' + label + '</span><b id="setV_' + k + '">' + v + '%</b></div>' +
+      '<input id="setAi_' + k + '" type="range" min="30" max="99" value="' + v + '" oninput="document.getElementById(\'setV_' + k + '\').textContent=this.value+\'%\'" style="width:100%;accent-color:#c8f031">' +
+      '<div style="color:#777;font-size:11px">' + hint + ' · ค่าเดิม ' + def + '%</div></div>';
+  };
+  box.innerHTML =
+    '<div style="display:flex;justify-content:space-between;align-items:center"><div style="font-size:17px;font-weight:700">⚙️ ตั้งค่า</div>' +
+      '<button onclick="document.getElementById(\'setModal\').remove()" style="background:none;border:0;color:#888;font-size:22px;cursor:pointer">×</button></div>' +
+    '<div style="color:#888;font-size:11px;margin-top:2px">บันทึกแล้วมีผลทันที ไม่ต้องแก้โค้ดหรือ Deploy ใหม่</div>' +
+    (d.msg ? '<div style="padding:10px;border-radius:8px;background:#13261a;border:1px solid #2e6b40;margin-top:10px;font-size:13px">✓ ' + hlEsc(d.msg) + '</div>' : '') +
+    (d.err ? '<div style="padding:10px;border-radius:8px;background:#2c1515;border:1px solid #7a2e2e;margin-top:10px;font-size:13px">⚠️ ' + hlEsc(d.err) + '</div>' : '') +
+
+    H('👷 รายชื่อช่าง', 'บรรทัดละ 1 ชื่อ · ขึ้นให้เลือกในแอปช่าง (Snapsite) ภายใน 5 นาที' + (d.installersUrl ? ' · <a href="' + hlEsc(d.installersUrl) + '" target="_blank" rel="noopener" style="color:#9ab">เปิดชีท</a>' : '')) +
+    '<textarea id="setInst" rows="7" style="' + IN + ';resize:vertical;line-height:1.6">' + hlEsc((d.installers || []).join('\n')) + '</textarea>' +
+    '<button onclick="setCall({action:\'settingsSet\',installers:document.getElementById(\'setInst\').value.split(/\\n/)},this)" style="' + BT + '">บันทึกรายชื่อช่าง (' + (d.installers || []).length + ' คน)</button>' +
+
+    H('🔧 อีเมลทีมซ่อม', 'ช่างกด "แจ้งซ่อม" ในแอป → ส่งถึงแอดมิน (' + hlEsc(d.adminEmail) + ') และอีเมลเหล่านี้ · หลายคนคั่นด้วย , · เว้นว่าง = แอดมินคนเดียว') +
+    '<input id="setRep" type="text" value="' + hlEsc(d.repairEmail) + '" placeholder="ชื่อ@planbmedia.co.th, ชื่อ2@…" style="' + IN + '">' +
+    '<button onclick="setCall({action:\'settingsSet\',repairEmail:document.getElementById(\'setRep\').value},this)" style="' + BT + '">บันทึกอีเมลทีมซ่อม</button>' +
+
+    H('🗑️ ช่างลบรูปที่ส่งแล้วได้ภายใน', 'เกินเวลานี้ต้องให้แอดมินลบ (มีผลเมื่อเปิดระบบล็อกอินแล้ว) · รูปที่ลบไปอยู่ถังขยะ Drive กู้คืนได้ 30 วัน') +
+    '<div style="display:flex;gap:8px;align-items:center"><input id="setHrs" type="number" min="1" max="720" value="' + d.techDeleteHours + '" style="' + IN + ';flex:1"><span style="color:#aaa">ชั่วโมง</span></div>' +
+    '<button onclick="setCall({action:\'settingsSet\',techDeleteHours:document.getElementById(\'setHrs\').value},this)" style="' + BT + '">บันทึก</button>' +
+
+    H('🤖 ความไวของ AI ตรวจรูป', 'AI ต้องมั่นใจอย่างน้อยเท่านี้ถึงจะติดธง · <b>เพิ่ม %</b> = เตือนน้อยลง (เฉพาะกรณีชัดๆ) · <b>ลด %</b> = เตือนบ่อยขึ้น · มีผลกับรูปที่ตรวจหลังจากนี้') +
+    slider('blur', 'รูปเบลอมาก', 'กล้องช่างความละเอียดต่ำมักโดน') +
+    slider('dark', 'รูปมืด / ไฟป้ายอาจดับ', 'ต่ำ = จับไฟดับได้ไวขึ้น') +
+    slider('tilt', 'ถ่ายเอียงมาก', 'เอียงเล็กน้อยรับได้') +
+    '<button onclick="setCall({action:\'settingsSet\',ai:{blur:document.getElementById(\'setAi_blur\').value/100,dark:document.getElementById(\'setAi_dark\').value/100,tilt:document.getElementById(\'setAi_tilt\').value/100}},this)" style="' + BT + '">บันทึกความไว AI</button>';
+}
+
 // ═══════════ 🩺 ตรวจสุขภาพระบบ (v2.3) ═══════════
-var SNAPHUB_VERSION = 'v2.3';
+var SNAPHUB_VERSION = 'v2.4';
 function hlEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function hlPost(body) { return fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { return r.json(); }); }
 function hlDot(d) {
