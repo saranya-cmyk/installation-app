@@ -1913,7 +1913,9 @@ function fetchPortalInfo(jobId) {
     .then(function(r){ return r.json(); })
     .then(function(res) {
       if (!res.key) throw new Error(res.error || 'สร้างลิงก์ไม่สำเร็จ');
-      return { url: 'https://saranya-cmyk.github.io/installation-app/portal.html?key=' + res.key, liffId: res.liffId || '' };
+      // &d=วันที่ → LINE มองเป็นลิงก์ใหม่ทุกวัน ดึงภาพตัวอย่างล่าสุด (LINE จำภาพตัวอย่างของลิงก์เดิมไว้หลายวัน) · Portal ไม่สนพารามิเตอร์นี้
+      var now = new Date(), stamp = String(now.getFullYear()).slice(2) + String(now.getMonth() + 1).padStart(2, '0') + String(now.getDate()).padStart(2, '0');
+      return { url: 'https://saranya-cmyk.github.io/installation-app/portal.html?key=' + res.key + '&d=' + stamp, liffId: res.liffId || '' };
     });
 }
 function fetchPortalMsg(jobId) {
@@ -1992,7 +1994,7 @@ function sharePortalToLine(btn) {
     } else {
       var pr = jcProducts(job), md = jcMedia(job);
       go = 'https://line.me/R/share?text=' + encodeURIComponent('📊 สถานะติดตั้ง ' + (job.name || '') + '\n' +
-        (pr ? '🏷 สินค้า: ' + pr + '\n' : '') + (md ? '📺 สื่อ: ' + md + '\n' : '') + '🪧 จำนวน: ' + job.spots.length + ' ป้าย\n' + info.url);
+        (pr ? '🏷 สินค้า: ' + pr + '\n' : '') + (md ? '📺 สื่อ: ' + md + '\n' : '') + '📍 จำนวน: ' + job.spots.length + ' ป้าย\n' + info.url);
     }
     if (win) win.location = go; else window.open(go, '_blank');
   }).catch(function(e){
