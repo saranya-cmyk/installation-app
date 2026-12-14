@@ -75,7 +75,7 @@ html,body{background:var(--bg);color:var(--tx);font-family:var(--f);min-height:1
 .preview-data{background:var(--s);border-radius:8px;padding:10px 12px;font-size:11px;color:var(--mu);line-height:2;margin-top:10px}
 .preview-data b{color:var(--ac);font-family:monospace;font-weight:400}
 .job-cards{display:flex;flex-direction:column;gap:10px;margin-bottom:20px}
-.jcard{background:var(--s);border:1px solid var(--b);border-radius:var(--r);padding:14px 16px}
+.jcard{background:var(--s);border:1px solid var(--b);border-radius:var(--r);padding:14px 16px;margin-bottom:10px}
 .jcard-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 .jcard-name{font-size:16px;font-weight:700}
 .jcard-date{font-size:11px;color:var(--mu)}
@@ -97,6 +97,19 @@ html,body{background:var(--bg);color:var(--tx);font-family:var(--f);min-height:1
 .h-drive:hover{background:#2a2205;border-color:#c8991f;color:#e0b840}
 .h-line:hover{background:#0d2a14;border-color:#06C755;color:#3ddb7f}
 .copied{background:#0d2e0d!important;border-color:var(--ok)!important;color:var(--ok)!important}
+.jc-prog{display:flex;align-items:center;gap:10px}
+.jc-prog .jcard-prog-bar{flex:1;margin:0}
+.jc-count{font-size:12px;color:var(--mu);white-space:nowrap}
+.jc-count b{color:var(--tx);font-size:13px}
+.jc-alert{margin-top:10px;padding:7px 10px;border-radius:8px;font-size:12px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.jc-alert span{font-size:11px;opacity:.75;white-space:nowrap}
+.jc-ai{background:#2a1d06;border:1px solid #5a3f10;color:#ffc46b;cursor:pointer}
+.jc-prob{background:#2a1000;border:1px solid #7a3300;color:#ff8866}
+.jc-dots{padding:6px 12px;font-size:14px;line-height:1;letter-spacing:1px}
+.jc-dots.on{border-color:#555;color:#ddd;background:#222}
+.jc-more{display:none;gap:8px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed #2a2a2a}
+.jc-del{color:#d66 !important}
+.jc-del:hover{border-color:#a33 !important;background:#2a1212 !important}
 .jcard-del{font-size:11px;color:var(--err);cursor:pointer;padding:4px 0;margin-top:8px;display:inline-block}
 .dash-select{width:100%;background:var(--s2);border:1px solid var(--b);border-radius:8px;padding:12px 14px;font-size:14px;color:var(--tx);font-family:var(--f);outline:none;margin-bottom:16px}
 .stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
@@ -368,7 +381,7 @@ var SNAP_AUTH = {"role": "admin", "key": "snapAuth_admin", "title": "Snaphub · 
   <div class="bar-title"><span class="lg-snap">SNAP</span><span class="lg-hub">HUB</span></div>
   <div style="display:flex;align-items:center;gap:8px">
     <div id="newPhotoBadge" style="display:none;background:#ff4444;color:#fff;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:600">🔔 มีรูปใหม่</div>
-    <div style="display:flex;gap:8px;align-items:center"><button type="button" id="hlBtn" onclick="healthMenu()" title="ตรวจสุขภาพระบบ" style="position:relative;background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🩺<span id="hlDot" style="display:none;position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;border-radius:8px;background:#e5484d;color:#fff;font-size:10px;line-height:16px;font-weight:700;padding:0 3px"></span></button><button type="button" onclick="setMenu()" title="ตั้งค่า" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">⚙️</button><button type="button" onclick="secMenu()" title="ความปลอดภัย" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🔒</button><div class="admin-badge">Admin Only</div><span title="เวอร์ชัน Snaphub" style="font-size:10px;color:#888;border:1px solid #333;border-radius:20px;padding:3px 8px">v2.5</span></div>
+    <div style="display:flex;gap:8px;align-items:center"><button type="button" id="hlBtn" onclick="healthMenu()" title="ตรวจสุขภาพระบบ" style="position:relative;background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🩺<span id="hlDot" style="display:none;position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;border-radius:8px;background:#e5484d;color:#fff;font-size:10px;line-height:16px;font-weight:700;padding:0 3px"></span></button><button type="button" onclick="setMenu()" title="ตั้งค่า" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">⚙️</button><button type="button" onclick="secMenu()" title="ความปลอดภัย" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🔒</button><div class="admin-badge">Admin Only</div><span title="เวอร์ชัน Snaphub" style="font-size:10px;color:#888;border:1px solid #333;border-radius:20px;padding:3px 8px">v2.7</span></div>
   </div>
 </div>
 <div class="tabs">
@@ -1315,24 +1328,34 @@ function createJob() {
 
 // บรรทัดสถานะ AI บนการ์ดงาน — หุ่นยนต์ตรวจให้อัตโนมัติ แอดมินไม่ต้องกดอะไร (กดดูรายการรูปที่บันทึกแจ้งช่างได้)
 function aiJobLine(jobId) {
+  // [v2.6] แสดงเฉพาะเมื่อมีเรื่องต้องดู (รูปที่ควรแจ้งช่าง) — ตรวจผ่านหมดไม่ต้องรก แค่ติ๊กเล็กๆ บรรทัดสถานะ
   var by = (typeof _aiqState !== 'undefined' && _aiqState.byJob) || null;
-  if (!by) return '';
-  var a = by[jobId];
+  var a = by && by[jobId];
+  if (!a || !a.flagged) return '';
+  return '<div class="jc-alert jc-ai" onclick="aiqOpenReview(\'' + jobId + '\')" title="กดดูรูปที่ AI ติดธง">⚠️ AI เจอ ' + a.flagged + ' รูปควรแจ้งช่าง <span>ดู ›</span></div>';
+}
+function aiJobTick(jobId) {
+  var by = (typeof _aiqState !== 'undefined' && _aiqState.byJob) || null;
+  var a = by && by[jobId];
   if (!a || (!a.checked && !a.pending)) return '';
-  var t = '', col = '#8fd14f', bg = '#142009', bd = '#2f4a12';
-  if (a.pending) {
-    t = '🤖 AI ตรวจแล้ว ' + a.checked + ' รูป · ⏳ รอตรวจอีก ' + a.pending + ' รูป (หุ่นยนต์ตรวจให้เองทุก 30 นาที)';
-    col = '#9fb4d8'; bg = '#111a2a'; bd = '#2a3a55';
-  } else {
-    t = '🤖 AI ตรวจครบทุกรูปแล้ว (' + a.checked + ' รูป)';
-  }
-  if (a.flagged) { t += ' · ⚠️ บันทึกแจ้งช่าง ' + a.flagged + ' รูป'; if (!a.pending) { col = '#ffc46b'; bg = '#2a1d06'; bd = '#5a3f10'; } }
-  else if (!a.pending) t += ' · ✓ ไม่มีรูปต้องแจ้งช่าง';
-  var last = a.last ? String(a.last).slice(5, 16).replace(/^(\d\d)-(\d\d) /, '$2/$1 ') : '';
-  return '<div onclick="aiqOpenReview(\'' + jobId + '\')" title="กดดูรายละเอียดผลตรวจ AI ของงานนี้" ' +
-    'style="cursor:pointer;margin-top:8px;padding:7px 10px;border-radius:8px;font-size:12px;line-height:1.5;' +
-    'background:' + bg + ';border:1px solid ' + bd + ';color:' + col + '">' + esc(t) +
-    (last ? '<span style="color:#6b7280;font-size:10px"> · ตรวจล่าสุด ' + esc(last) + '</span>' : '') + '</div>';
+  if (a.pending) return ' · <span title="หุ่นยนต์ AI กำลังทยอยตรวจ">🤖 รอตรวจ ' + a.pending + '</span>';
+  return a.flagged ? '' : ' · <span style="color:#7fb04a" title="AI ตรวจครบ ไม่มีรูปต้องแจ้งช่าง">🤖 ✓</span>';
+}
+var TH_MON = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+function jcDate(s) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); if (!m) return '';
+  return Number(m[3]) + ' ' + TH_MON[Number(m[2]) - 1];
+}
+function jcRange(j) {
+  var a = jcDate(j.dateStart), b = jcDate(j.dateEnd);
+  if (a && b) return a === b ? a : (a.split(' ')[1] === b.split(' ')[1] ? a.split(' ')[0] + '–' + b : a + ' – ' + b);
+  return a || b || jcDate(j.created);
+}
+function jcMore(btn) {
+  var box = btn.closest('.jcard').querySelector('.jc-more');
+  var open = box.style.display !== 'flex';
+  box.style.display = open ? 'flex' : 'none';
+  btn.classList.toggle('on', open);
 }
 
 function renderOneJobCard(j) {
@@ -1340,35 +1363,37 @@ function renderOneJobCard(j) {
     var sent = Object.keys(log).filter(function(k){ return log[k].status === 'sent'; });
     var done = sent.filter(function(c){ return j.spots.find(function(s){ return s.code === c; }); }).length;
     var wrong = sent.filter(function(c){ return !j.spots.find(function(s){ return s.code === c; }); }).length;
-    var pct = Math.round(done / (j.spots.length || 1) * 100);
+    var total = j.spots.length || 0;
+    var pct = Math.round(done / (total || 1) * 100);
+    var full = total && done >= total;
+    var problem = (function(){
+      var pLog = JSON.parse(localStorage.getItem('problemLog') || '{}');
+      var ps = pLog[j.id] || [];
+      if (!ps.length) return '';
+      var p = ps[ps.length - 1];
+      return '<div class="jc-alert jc-prob">⚠️ ' + esc(p.installer || 'ช่าง') + ' แจ้งปัญหา: ' + esc(p.reason || '') + '<span>' + esc(p.timestamp || '') + '</span></div>';
+    })();
+    var drive = getJobFolderUrl(j.id);
     return '<div class="jcard">' +
-      '<div class="jcard-top"><div class="jcard-name">' + esc(j.name) + '</div><div class="jcard-date">' + esc(j.created) + '</div></div>' +
-      '<div class="jcard-prog-label"><span>' + pct + '%</span><span>' + done + ' / ' + j.spots.length + ' จุด</span></div>' +
-      '<div class="jcard-prog-bar"><div class="jcard-prog-fill" style="width:' + pct + '%"></div></div>' +
-      '<div class="jcard-stats">' +
-        '<div class="jcs"><div class="jcs-dot" style="background:var(--ok)"></div>ติด ' + done + '</div>' +
-        '<div class="jcs"><div class="jcs-dot" style="background:var(--mu)"></div>Pending ' + (j.spots.length - done) + '</div>' +
-        (wrong ? '<div class="jcs"><div class="jcs-dot" style="background:var(--warn)"></div>Off-plan ' + wrong + '</div>' : '') +
-      '</div>' +
-      aiJobLine(j.id) +
-      (function(){
-        var pLog = JSON.parse(localStorage.getItem('problemLog') || '{}');
-        var problems = pLog[j.id] || [];
-        if (!problems.length) return '';
-        var latest = problems[problems.length-1];
-        return '<div style="background:#2a1000;border:1px solid #ff6600;border-radius:8px;padding:8px 12px;margin-top:8px;font-size:12px;color:#ff8866">⚠️ ' + (latest.installer||'ช่าง') + ' แจ้งปัญหา: ' + (latest.reason||'') + '<br><span style="font-size:10px;color:#666">' + (latest.timestamp||'') + '</span></div>';
-      })() +
+      '<div class="jcard-top"><div class="jcard-name">' + esc(j.name) + '</div><div class="jcard-date">' + esc(jcRange(j)) + '</div></div>' +
+      '<div class="jc-prog"><div class="jcard-prog-bar"><div class="jcard-prog-fill" style="width:' + pct + '%' + (full ? ';background:var(--ok)' : '') + '"></div></div>' +
+        '<div class="jc-count"><b' + (full ? ' style="color:var(--ok)"' : '') + '>' + done + '</b>/' + total + ' จุด' +
+        (wrong ? ' · <span style="color:var(--warn)" title="Code ที่ช่างส่งมาไม่อยู่ในแผน">นอกแผน ' + wrong + '</span>' : '') + aiJobTick(j.id) + '</div></div>' +
+      problem + aiJobLine(j.id) +
       '<div class="jcard-actions">' +
         '<button class="copy-btn btn-ghost h-copy" onclick="copyJobMsg(\'' + j.id + '\',this)">📋 Copy for Sales</button>' +
-        '<button class="copy-btn btn-ghost h-line" onclick="shareToLine(\'' + j.id + '\')">💬 ส่งเข้า LINE</button>' +
-        '<button class="copy-btn btn-ghost h-edit" onclick="editJobDates(\'' + j.id + '\')">📅 แก้ไข</button>' +
+        '<button class="copy-btn btn-ghost h-copy" data-jobid="' + j.id + '" onclick="copyPortalLink(this)">🔗 ลิงก์ลูกค้า</button>' +
         '<button class="copy-btn btn-ghost h-pdf" onclick="createPDF(\'' + j.id + '\',this)">📄 PDF</button>' +
-        (getJobFolderUrl(j.id) ? '<a class="copy-btn btn-ghost h-drive" href="' + getJobFolderUrl(j.id) + '" target="_blank">📁 Drive</a>' : '') +
-        '<button class="copy-btn btn-ghost h-copy" onclick="aiCheckJob(\'' + j.id + '\',this)">🤖 ผลตรวจ AI</button>' +
-        '<button class="copy-btn btn-hero" data-jobid="' + j.id + '" onclick="copyPortalLink(this)">🔗 ลูกค้า</button>' +
-        '<button class="copy-btn btn-ghost h-line" data-jobid="' + j.id + '" onclick="sharePortalToLine(this)">💬 ส่งลิงก์</button>' +
+        '<button class="copy-btn btn-ghost jc-dots" onclick="jcMore(this)" title="เพิ่มเติม">⋯</button>' +
       '</div>' +
-      '<div class="jcard-del" onclick="deleteJob(\'' + j.id + '\')">🗑 Delete Job</div>' +
+      '<div class="jc-more">' +
+        '<button class="copy-btn btn-ghost h-line" onclick="shareToLine(\'' + j.id + '\')">💬 ส่งสรุปเข้า LINE</button>' +
+        '<button class="copy-btn btn-ghost h-line" data-jobid="' + j.id + '" onclick="sharePortalToLine(this)">💬 ส่งการ์ดลูกค้าเข้า LINE</button>' +
+        (drive ? '<a class="copy-btn btn-ghost h-drive" href="' + drive + '" target="_blank">📁 Drive</a>' : '') +
+        '<button class="copy-btn btn-ghost h-copy" onclick="aiCheckJob(\'' + j.id + '\',this)">🤖 ผลตรวจ AI</button>' +
+        '<button class="copy-btn btn-ghost h-edit" onclick="editJobDates(\'' + j.id + '\')">📅 แก้ไขงาน</button>' +
+        '<button class="copy-btn btn-ghost jc-del" onclick="deleteJob(\'' + j.id + '\')">🗑 ลบงาน</button>' +
+      '</div>' +
     '</div>';
     }
 
@@ -1923,21 +1948,121 @@ function copyPortalLink(btn) {
 }
 
 // ส่งลิงก์ลูกค้าเข้า LINE — เลือกคน/กลุ่มในหน้าจอ LINE ได้เลย
+// ═══ [v2.7] ส่ง Portal ทาง LINE เป็นการ์ดสวยๆ: ① การ์ดรูป (ชื่องาน · ความคืบหน้า · รูปล่าสุด) ② ลิงก์ (มีภาพตัวอย่างในแชท) ═══
 function sharePortalToLine(btn) {
   var jobId = btn.getAttribute('data-jobid');
-  var orig = btn.textContent;
-  // เปิดแท็บเปล่าทันทีตอนกด (อยู่ในจังหวะเดียวกับ click) — มือถือถึงจะยอมพาเข้าแอป LINE ตรงๆ
-  // ถ้ารอ fetch เสร็จค่อยเปิด จะไม่นับเป็นการกระทำของผู้ใช้โดยตรง แล้วโดนพาไปหน้าเว็บกลางก่อน
-  var win = window.open('', '_blank');
-  btn.textContent = '⏳...';
-  fetchPortalMsg(jobId).then(function(msg) {
-    btn.textContent = orig;
-    if (win) { win.location = 'https://line.me/R/share?text=' + encodeURIComponent(msg); }
-    else { window.open('https://line.me/R/share?text=' + encodeURIComponent(msg), '_blank'); }
-  }).catch(function(e){
-    btn.textContent = orig;
-    if (win) win.close();
-    alert('ไม่สำเร็จค่ะ: ' + e.message);
+  var job = jobs.find(function(j){ return j.id === jobId; });
+  if (!job) return;
+  var ov = document.getElementById('pcOv'); if (ov) ov.remove();
+  ov = document.createElement('div'); ov.id = 'pcOv';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;overflow:auto';
+  ov.innerHTML = '<div style="color:#aaa">⏳ กำลังทำการ์ด…</div>';
+  ov.addEventListener('click', function(e){ if (e.target === ov) ov.remove(); });
+  document.body.appendChild(ov);
+  var log = codeLog[jobId] || {};
+  var codes = Object.keys(log).filter(function(c){ return log[c].status === 'sent' && job.spots.find(function(s){ return s.code === c; }); });
+  var latest = codes.slice().sort(function(x, y){ return String(log[y].installedAt || '').localeCompare(String(log[x].installedAt || '')); });
+  var picIds = []; latest.forEach(function(c){ var im = (log[c].imgs || [])[0]; if (im && picIds.length < 3) picIds.push(im); });
+  var thumbsP = picIds.length ? fetch(SCRIPT_URL + '?action=aiThumbs&full=1&ids=' + picIds.join(',')).then(function(r){ return r.json(); })
+      .then(function(res){ var m = {}; (res.thumbs || []).forEach(function(t){ m[t.id] = t.data; }); return picIds.map(function(id){ return m[id]; }).filter(Boolean); }).catch(function(){ return []; })
+    : Promise.resolve([]);
+  Promise.all([fetchPortalMsg(jobId), thumbsP]).then(function(r) {
+    var msg = r[0];
+    return portalCardBuild(job, codes.length, job.spots.length, r[1]).then(function(cv){ _pcShow(ov, cv, msg, job); });
+  }).catch(function(e){ ov.innerHTML = '<div style="color:#ffb4a8">ไม่สำเร็จค่ะ: ' + esc(e.message || e) + '</div><button onclick="document.getElementById(\'pcOv\').remove()" style="padding:10px 16px;border-radius:10px;border:1px solid #444;background:transparent;color:#ccc">ปิด</button>'; });
+}
+function _pcShow(ov, cv, msg, job) {
+  cv.toBlob(function(blob) {
+    var file = new File([blob], 'สถานะติดตั้ง-' + String(job.name || 'job').replace(/[^\wก-๙ ]+/g, '').trim() + '.png', { type: 'image/png' });
+    var url = URL.createObjectURL(blob);
+    var canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+    var B = 'padding:12px 16px;border:0;border-radius:10px;font-weight:bold;cursor:pointer;font-size:14px;font-family:inherit';
+    ov.innerHTML = '<img src="' + url + '" style="max-width:min(400px,92vw);max-height:58vh;border-radius:14px;box-shadow:0 8px 30px #000">' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:460px">' +
+        (canShare ? '<button id="pcCard" style="' + B + ';background:#06C755;color:#fff">① 📤 ส่งการ์ดเข้า LINE</button>'
+                  : '<button id="pcCard" style="' + B + ';background:#c8f542;color:#111">① 📋 คัดลอกการ์ด</button>') +
+        '<button id="pcLink" style="' + B + ';background:#06C755;color:#fff">② 🔗 ส่งลิงก์</button>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px"><a href="' + url + '" download="' + esc(file.name) + '" style="' + B + ';background:#333;color:#ddd;text-decoration:none;font-weight:normal">⬇️ บันทึกรูป</a>' +
+        '<button onclick="document.getElementById(\'pcOv\').remove()" style="' + B + ';background:transparent;color:#aaa;border:1px solid #444;font-weight:normal">ปิด</button></div>' +
+      '<div style="color:#888;font-size:12px;text-align:center;max-width:420px;line-height:1.6">' +
+        (canShare ? 'กด ① เลือกแชทลูกค้าใน LINE แล้วกลับมากด ② ส่งลิงก์ให้แชทเดียวกัน' : 'กด ① แล้วไปวาง (Ctrl+V) ในแชท LINE ของลูกค้า จากนั้นกด ② ส่งลิงก์') +
+        '<br>ลูกค้าแตะลิงก์ → ดูรูปทุกจุดและแผนที่ได้ทันที</div>';
+    document.getElementById('pcCard').onclick = function() {
+      var b = this;
+      if (canShare) { navigator.share({ files: [file] }).then(function(){ b.textContent = '✓ ส่งการ์ดแล้ว'; }).catch(function(){}); return; }
+      if (!(navigator.clipboard && window.ClipboardItem)) return alert('เบราว์เซอร์นี้คัดลอกรูปไม่ได้ — กดบันทึกรูปแทนค่ะ');
+      navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(function(){ b.textContent = '✓ คัดลอกแล้ว — ไปวางใน LINE'; })
+        .catch(function(){ alert('คัดลอกไม่สำเร็จ — กดบันทึกรูปแทนค่ะ'); });
+    };
+    document.getElementById('pcLink').onclick = function() {
+      window.open('https://line.me/R/share?text=' + encodeURIComponent(msg), '_blank');
+      this.textContent = '✓ เปิด LINE แล้ว';
+    };
+  }, 'image/png');
+}
+/** การ์ด 1080px: หัวดำ (แบรนด์ · ชื่องาน · สื่อ · ช่วงวัน) → ความคืบหน้าตัวใหญ่ → รูปหน้างานล่าสุด 3 รูป → ท้ายการ์ดบอกให้แตะลิงก์ */
+function portalCardBuild(job, done, total, thumbs) {
+  return Promise.all((thumbs || []).map(_cardImg)).then(function(imgs) {
+    imgs = imgs.filter(Boolean);
+    var W = 1080, P = 64, F = CARD_FONT, LIME = '#c8f542', full = total && done >= total;
+    var cv = document.createElement('canvas'), ctx = cv.getContext('2d');
+    ctx.font = 'bold 64px ' + F;
+    var titleLines = _cardWrap(ctx, job.name || '-', W - P * 2).slice(0, 2);
+    var headH = 150 + titleLines.length * 78 + 76;
+    var photoH = imgs.length ? 300 : 0;
+    var panelH = 300 + (imgs.length ? photoH + 70 : 0);
+    var footH = 170;
+    var H = headH + 48 + panelH + 48 + footH;
+    cv.width = W; cv.height = H;
+    ctx.fillStyle = '#eef1f4'; ctx.fillRect(0, 0, W, H);
+    // หัว
+    ctx.fillStyle = '#111111'; ctx.fillRect(0, 0, W, headH);
+    ctx.fillStyle = LIME; ctx.fillRect(0, 0, W, 10);
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = 'bold 30px ' + F; ctx.fillStyle = LIME; ctx.fillText('PLAN B MEDIA', P, 96);
+    ctx.font = '28px ' + F; ctx.fillStyle = '#a3a3a3'; ctx.textAlign = 'right'; ctx.fillText('รายงานการติดตั้งสื่อโฆษณา', W - P, 96); ctx.textAlign = 'left';
+    ctx.font = 'bold 64px ' + F; ctx.fillStyle = '#ffffff';
+    titleLines.forEach(function(t, i){ ctx.fillText(t, P, 190 + i * 78); });
+    var y = 190 + (titleLines.length - 1) * 78 + 72, x = P;
+    if (job.media) {
+      ctx.font = 'bold 28px ' + F; var mw = ctx.measureText(job.media).width + 40;
+      _cardRound(ctx, x, y - 34, mw, 48, 24); ctx.fillStyle = LIME; ctx.fill();
+      ctx.fillStyle = '#111111'; ctx.fillText(job.media, x + 20, y); x += mw + 20;
+    }
+    var rng = jcRange(job);
+    if (rng) { ctx.font = '30px ' + F; ctx.fillStyle = '#a3a3a3'; ctx.fillText('📅 ' + rng, x, y); }
+    // แผงความคืบหน้า
+    var py = headH + 48, px = 48, pw = W - 96;
+    _cardRound(ctx, px, py, pw, panelH, 28); ctx.fillStyle = '#ffffff'; ctx.fill();
+    var ix = px + 48, iw = pw - 96;
+    ctx.font = '30px ' + F; ctx.fillStyle = '#6b7280'; ctx.fillText('ติดตั้งแล้ว', ix, py + 74);
+    ctx.font = 'bold 120px ' + F; ctx.fillStyle = '#111111'; ctx.fillText(String(done), ix, py + 196);
+    var nw = ctx.measureText(String(done)).width;
+    ctx.font = '44px ' + F; ctx.fillStyle = '#6b7280'; ctx.fillText(' / ' + total + ' จุด', ix + nw + 6, py + 196);
+    var pct = total ? Math.round(done / total * 100) : 0;
+    ctx.font = 'bold 72px ' + F; ctx.fillStyle = full ? '#16a34a' : '#111111'; ctx.textAlign = 'right';
+    ctx.fillText(full ? '✓ ครบ' : pct + '%', ix + iw, py + 190); ctx.textAlign = 'left';
+    _cardRound(ctx, ix, py + 228, iw, 22, 11); ctx.fillStyle = '#e4e7eb'; ctx.fill();
+    if (pct > 0) { _cardRound(ctx, ix, py + 228, Math.max(22, iw * pct / 100), 22, 11); ctx.fillStyle = full ? '#22c55e' : LIME; ctx.fill(); }
+    // รูปหน้างานล่าสุด
+    if (imgs.length) {
+      ctx.font = '28px ' + F; ctx.fillStyle = '#6b7280'; ctx.fillText('รูปหน้างานล่าสุด', ix, py + 318);
+      var gap = 20, n = imgs.length, cw = (iw - gap * (n - 1)) / n, cy = py + 344;
+      imgs.forEach(function(im, i) {
+        var cx = ix + i * (cw + gap), s = Math.max(cw / im.width, photoH / im.height), sw = cw / s, sh = photoH / s;
+        ctx.save(); _cardRound(ctx, cx, cy, cw, photoH, 18); ctx.clip();
+        ctx.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, cx, cy, cw, photoH); ctx.restore();
+      });
+    }
+    // ท้าย
+    var fy = H - footH;
+    ctx.fillStyle = '#111111'; ctx.fillRect(0, fy, W, footH);
+    ctx.font = 'bold 34px ' + F; ctx.fillStyle = '#ffffff'; ctx.fillText('👉 แตะลิงก์ด้านล่าง ดูรูปทุกจุด + แผนที่', P, fy + 76);
+    var now = new Date();
+    ctx.font = '26px ' + F; ctx.fillStyle = '#9aa1a9';
+    ctx.fillText('อัปเดต ' + now.getDate() + ' ' + TH_MON[now.getMonth()] + ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ' น. · ข้อมูลในลิงก์อัปเดตอัตโนมัติ', P, fy + 124);
+    return cv;
   });
 }
 
@@ -3263,7 +3388,7 @@ function setRender(d) {
 }
 
 // ═══════════ 🩺 ตรวจสุขภาพระบบ (v2.3) ═══════════
-var SNAPHUB_VERSION = 'v2.5';
+var SNAPHUB_VERSION = 'v2.7';
 function hlEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function hlPost(body) { return fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { return r.json(); }); }
 function hlDot(d) {
