@@ -1,6 +1,7 @@
 /**
  * Installation App — Backend (Apps Script)
- * VERSION: v2.3 — 🩺 ตรวจสุขภาพระบบ + ซ่อมได้ในแอป · ซ่อมตัวเองทุกคืน · ช่างลบได้เฉพาะรูปของงานตัวเอง
+ * VERSION: v2.4 — ⚙️ ตั้งค่าในแอป: รายชื่อช่าง · อีเมลทีมซ่อม · เวลาที่ช่างลบรูปได้ · ความไว AI (ไม่ต้องแก้โค้ด)
+ *          v2.3 — 🩺 ตรวจสุขภาพระบบ + ซ่อมได้ในแอป · ซ่อมตัวเองทุกคืน · ช่างลบได้เฉพาะรูปของงานตัวเอง
  *          v2.2 — ใช้ยาวหลายปี: ค้นรูปเฉพาะเดือนของงาน · ย้ายบันทึกเก่าไป Archive อัตโนมัติ
  *          v2.0 — Production Hardened
  *
@@ -120,6 +121,8 @@ function doPost(e) {
     if (body.action === 'securitySet')     return securitySet(body);
     if (body.action === 'healthCheck')     return json(healthCheck(body.fresh));
     if (body.action === 'healthFix')       return healthFix(body);
+    if (body.action === 'settingsGet')     return settingsGet();
+    if (body.action === 'settingsSet')     return settingsSet(body);
     return json({ error: 'unknown action' });
   } catch(err) { return json({ error: err.message }); }
 }
@@ -168,7 +171,7 @@ var AUTH_ACL = {           // งานที่จอ War Room / หุ่น�
 };
 var AUTH_DAYS = { admin: 30, view: 365 };
 var TECH_DELETE_HOURS = 72;  // ช่างลบรูปได้เฉพาะรูปที่ส่งมาไม่เกินกี่ชั่วโมง (แอดมินลบได้ทุกรูป)
-var AUDIT_ACTIONS = { healthFix: 1, saveJob: 1, deleteJob: 1, fixCode: 1, createPDF: 1, deleteCodeFiles: 1, deletePhotos: 1, aiDecision: 1, exportReport: 1, securitySet: 1 };
+var AUDIT_ACTIONS = { settingsSet: 1, healthFix: 1, saveJob: 1, deleteJob: 1, fixCode: 1, createPDF: 1, deleteCodeFiles: 1, deletePhotos: 1, aiDecision: 1, exportReport: 1, securitySet: 1 };
 
 function _authOn() { return _props.getProperty('AUTH_ENFORCE') === '1'; }
 function _ownerEmail_() { return String(CONFIG.ADMIN_EMAIL || '').split(',')[0].trim().toLowerCase(); }
@@ -1248,7 +1251,7 @@ function aiPending(p) {
     allIds.forEach(function(id){ bj(index[id].jobId).pending++; });
     var ids = allIds.slice().reverse().slice(0, 200);
     var pending = ids.map(function(id){ return { jobId: index[id].jobId, code: index[id].code, id: id }; });
-    return json({ pending: pending, flags: flags,
+    return json({ pending: pending, flags: flags, aiMin: _aiMin_(),
       stats: { checked: nChecked, flagged: nFlag, decided: nDecided, codeMatch: Object.keys(codeOk).length, pending: allIds.length }, byJob: byJob });
   } catch (err) { return json({ pending: [], flags: [], error: err.message }); }
 }
@@ -1392,7 +1395,7 @@ function deletePhotosFn(body) {
       try {
         var f = DriveApp.getFileById(fid);
         var tooOld = body._role !== 'admin' && _authOn() && f.getDateCreated &&
-          (Date.now() - f.getDateCreated().getTime()) > TECH_DELETE_HOURS * 3600000;
+          (Date.now() - f.getDateCreated().getTime()) > _setNum_('techDeleteHours', TECH_DELETE_HOURS, 1, 720) * 3600000;
         if (tooOld) { refused++; return; }   // ช่าง (ไม่ได้ล็อกอิน) ลบรูปเก่าเกิน 3 วันไม่ได้ — ต้องให้แอดมินลบ
         if (techAllow && !techAllow[fid]) { refused++; return; }   // [v2.3] ช่างลบได้เฉพาะรูปที่ส่งเข้างานนี้ — กันคนนอกที่รู้ลิงก์ไปลบไฟล์อื่นใน Drive
         if (String(f.getName()).toUpperCase().indexOf(prefix) === 0) {
@@ -1646,7 +1649,7 @@ function reportRepair(body) {
         '</div></div></div>';
 
     var to = CONFIG.ADMIN_EMAIL;
-    if (CONFIG.REPAIR_EMAIL && CONFIG.REPAIR_EMAIL.trim()) to += ',' + CONFIG.REPAIR_EMAIL.trim();
+    var rep = _repairEmail_(); if (rep) to += ',' + rep;
     try {
       MailApp.sendEmail({ to: to,
         subject: '🔧 [แจ้งซ่อมด่วน] ' + code + ' — ' + repairType + (jobName ? ' — ' + jobName : ''),
@@ -2924,7 +2927,7 @@ function _archiveSheetRows_(name, cut) {
 // ═══════════════ [v2.3] 🩺 ตรวจสุขภาพระบบ + ซ่อมได้ในแอป ═══════════════
 // Snaphub → เมนู 🩺 : เห็นทุกเรื่องที่อาจทำให้ระบบหยุด พร้อมปุ่มซ่อม ไม่ต้องเปิด Apps Script
 // ทุกคืนหลัง backup ระบบซ่อมเรื่องที่ซ่อมเองได้ (ตัวตั้งเวลาซ้ำ · ย้ายบันทึกเก่า) แล้วส่งอีเมลการ์ดถ้ายังมีเรื่องต้องดู
-var APP_VERSION = 'v2.3';
+var APP_VERSION = 'v2.4';
 var HEALTH_SHEETS = ['_Jobs', '_InstallLog', '_AICheckLog', '_AIApiLog', '_AuditLog', '_ProblemLog'];
 
 function _hItem_(id, title, status, detail, fix, fixLabel) {
@@ -3089,4 +3092,80 @@ function selfHeal() {
     '<p style="margin:16px 0 0 0"><a href="' + url + '" style="background:' + PLANB_BLUE + ';color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block">เปิด Snaphub → 🩺 กดซ่อม</a></p></div>') });
   _props.setProperty('heal_last_key', key); _props.setProperty('heal_last_at', String(Date.now()));
   return { fixed: fixed, bad: bad.length, mailed: true };
+}
+
+// ═══════════════ [v2.4] ⚙️ ตั้งค่าในแอป — ไม่ต้องแก้โค้ด ═══════════════
+// เก็บใน Script properties ชื่อขึ้นต้น SET_ · ไม่ได้ตั้ง = ใช้ค่าเดิมในโค้ด
+// รายชื่อช่างเขียนลงชีทเดิม (_Installers หรือชีทที่ระบุใน INSTALLERS_SHEET_ID) — คอลัมน์แรกเท่านั้น คอลัมน์อื่นไม่แตะ
+var AI_MIN_DEF = { blur: 0.80, dark: 0.45, tilt: 0.80 };
+function _setNum_(k, d, lo, hi) {
+  var raw = _props.getProperty('SET_' + k); if (raw === null || raw === '') return d;
+  var v = Number(raw); return isFinite(v) && v >= lo && v <= hi ? v : d;
+}
+function _repairEmail_() {
+  var v = _props.getProperty('SET_repairEmail');
+  return String(v !== null ? v : (CONFIG.REPAIR_EMAIL || '')).trim();
+}
+function _aiMin_() {
+  return { blur: _setNum_('aiBlur', AI_MIN_DEF.blur, 0.3, 0.99), dark: _setNum_('aiDark', AI_MIN_DEF.dark, 0.3, 0.99), tilt: _setNum_('aiTilt', AI_MIN_DEF.tilt, 0.3, 0.99) };
+}
+function _installerSheet_(create) {
+  var ss = null;
+  if (CONFIG.INSTALLERS_SHEET_ID && CONFIG.INSTALLERS_SHEET_ID.trim()) { try { ss = SpreadsheetApp.openById(CONFIG.INSTALLERS_SHEET_ID.trim()); } catch (e) {} }
+  if (!ss) ss = openNamedSS('_Installers', create ? ['ชื่อช่าง'] : null);
+  return ss;
+}
+function settingsGet() {
+  try {
+    var inst = []; try { inst = JSON.parse(getInstallers({}).getContent()).installers || []; } catch (e) {}
+    var ss = _installerSheet_(false);
+    return json({ ok: true, version: APP_VERSION, repairEmail: _repairEmail_(), techDeleteHours: _setNum_('techDeleteHours', TECH_DELETE_HOURS, 1, 720),
+      ai: _aiMin_(), aiDef: AI_MIN_DEF, installers: inst, installersUrl: ss ? ss.getUrl() : '', adminEmail: _ownerEmail_() });
+  } catch (e) { return json({ ok: false, error: e.message }); }
+}
+function settingsSet(body) {
+  try {
+    var changed = [];
+    if (body.repairEmail !== undefined) {
+      var list = String(body.repairEmail || '').split(/[,\s;]+/).map(function (x) { return x.trim().toLowerCase(); }).filter(String);
+      var badEm = list.filter(function (x) { return !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(x); });
+      if (badEm.length) return json({ ok: false, error: 'อีเมลไม่ถูกต้อง: ' + badEm.join(', ') });
+      _props.setProperty('SET_repairEmail', list.join(',')); changed.push('อีเมลทีมซ่อม');
+    }
+    if (body.techDeleteHours !== undefined) {
+      var h = Math.round(Number(body.techDeleteHours));
+      if (!(h >= 1 && h <= 720)) return json({ ok: false, error: 'ชั่วโมงต้องอยู่ระหว่าง 1–720' });
+      _props.setProperty('SET_techDeleteHours', String(h)); changed.push('เวลาที่ช่างลบรูปได้');
+    }
+    if (body.ai) {
+      ['blur', 'dark', 'tilt'].forEach(function (k) {
+        if (body.ai[k] === undefined) return;
+        var v = Number(body.ai[k]);
+        if (!(v >= 0.3 && v <= 0.99)) throw new Error('ความไว AI ต้องอยู่ระหว่าง 30–99%');
+        _props.setProperty('SET_ai' + k.charAt(0).toUpperCase() + k.slice(1), String(Math.round(v * 100) / 100));
+      });
+      changed.push('ความไว AI');
+    }
+    if (body.installers) {
+      var seen = {}, names = [];
+      (body.installers || []).forEach(function (n) {
+        n = String(n || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        if (n && !seen[n.toLowerCase()]) { seen[n.toLowerCase()] = 1; names.push(n); }
+      });
+      if (names.length > 300) return json({ ok: false, error: 'รายชื่อช่างเกิน 300 คน' });
+      withLock2(function () {
+        var sh = _installerSheet_(true).getActiveSheet();
+        var first = String(sh.getRange(1, 1).getValue() || '').trim();
+        var start = (!first || /^(ชื่อ|รายชื่อ|name|ช่าง)/i.test(first)) ? 2 : 1;
+        if (start === 2 && !first) sh.getRange(1, 1).setValue('ชื่อช่าง');
+        var last = sh.getLastRow();
+        if (last >= start) sh.getRange(start, 1, last - start + 1, 1).clearContent();
+        if (names.length) sh.getRange(start, 1, names.length, 1).setValues(names.map(function (n) { return [n]; }));
+      });
+      bustCache(['resp_installers']); changed.push('รายชื่อช่าง ' + names.length + ' คน');
+    }
+    var out = JSON.parse(settingsGet().getContent());
+    out.msg = changed.length ? 'บันทึกแล้ว: ' + changed.join(' · ') : 'ไม่มีอะไรเปลี่ยน';
+    return json(out);
+  } catch (e) { return json({ ok: false, error: e.message }); }
 }
