@@ -368,7 +368,7 @@ var SNAP_AUTH = {"role": "admin", "key": "snapAuth_admin", "title": "Snaphub · 
   <div class="bar-title"><span class="lg-snap">SNAP</span><span class="lg-hub">HUB</span></div>
   <div style="display:flex;align-items:center;gap:8px">
     <div id="newPhotoBadge" style="display:none;background:#ff4444;color:#fff;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:600">🔔 มีรูปใหม่</div>
-    <div style="display:flex;gap:8px;align-items:center"><button type="button" id="hlBtn" onclick="healthMenu()" title="ตรวจสุขภาพระบบ" style="position:relative;background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🩺<span id="hlDot" style="display:none;position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;border-radius:8px;background:#e5484d;color:#fff;font-size:10px;line-height:16px;font-weight:700;padding:0 3px"></span></button><button type="button" onclick="setMenu()" title="ตั้งค่า" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">⚙️</button><button type="button" onclick="secMenu()" title="ความปลอดภัย" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🔒</button><div class="admin-badge">Admin Only</div><span title="เวอร์ชัน Snaphub" style="font-size:10px;color:#888;border:1px solid #333;border-radius:20px;padding:3px 8px">v2.4</span></div>
+    <div style="display:flex;gap:8px;align-items:center"><button type="button" id="hlBtn" onclick="healthMenu()" title="ตรวจสุขภาพระบบ" style="position:relative;background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🩺<span id="hlDot" style="display:none;position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;border-radius:8px;background:#e5484d;color:#fff;font-size:10px;line-height:16px;font-weight:700;padding:0 3px"></span></button><button type="button" onclick="setMenu()" title="ตั้งค่า" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">⚙️</button><button type="button" onclick="secMenu()" title="ความปลอดภัย" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🔒</button><div class="admin-badge">Admin Only</div><span title="เวอร์ชัน Snaphub" style="font-size:10px;color:#888;border:1px solid #333;border-radius:20px;padding:3px 8px">v2.5</span></div>
   </div>
 </div>
 <div class="tabs">
@@ -621,7 +621,7 @@ function initFromServer() {
     fetch(SCRIPT_URL + '?action=getProblemLog').then(function(r){ if(bar) bar.style.width='95%'; return r.json(); })
   ]).then(function(results) {
     if (results[0].jobs) {
-      jobs = results[0].jobs;
+      jobs = results[0].jobs;   // เซิร์ฟเวอร์คือของจริง (งานที่ถูกลบจากเครื่องอื่นจะไม่ฟื้นกลับมา)
       localStorage.setItem('jobs', JSON.stringify(jobs));
     }
     codeLog = {};
@@ -683,21 +683,7 @@ function initFromServer() {
   } catch(e) {}
 })();
 
-// Sync jobs from server on load
-fetch(SCRIPT_URL + '?action=getJobs')
-  .then(function(r){ return r.json(); })
-  .then(function(result){
-    if (result.jobs && result.jobs.length > 0) {
-      // Merge server jobs with local jobs (local takes priority for new ones)
-      var serverIds = result.jobs.map(function(j){ return j.id; });
-      var localOnly = jobs.filter(function(j){ return serverIds.indexOf(j.id) === -1; });
-      jobs = result.jobs.concat(localOnly);
-      localStorage.setItem('jobs', JSON.stringify(jobs));
-      renderJobCards();
-      renderDashSelect();
-    }
-  })
-  .catch(function(){});
+// [v2.5] เดิมโหลดรายการงานซ้ำอีกรอบตรงนี้ — รวมไว้ในการโหลดครั้งแรกแล้ว
 var rawExcelData = [];
 var excelCols = [];
 var pendingSpots = [];
@@ -2649,7 +2635,7 @@ if ('serviceWorker' in navigator) {
   <div id="aiqBody">
     <div id="aiqStats"></div>
     <div id="aiqResults"></div>
-    <div class="aiqNote">AI ตรวจ: รูปมืด/ไฟป้ายดับ · รูปเบลอมาก · ถ่ายเอียงมาก · อ่าน Code บนป้ายเทียบกับจุดที่ส่ง (ให้ช่างถ่ายป้าย Code ใกล้ๆ 1 รูป) · AI ตรวจและบันทึกเองอัตโนมัติ ไม่ต้องมีคนตัดสิน · รูปที่ติดธงถูกบันทึกในชีท _AICheckLog เพื่อใช้แจ้งช่างทีหลัง ไม่ขวางการส่งงาน · วิเคราะห์ในเครื่องนี้ รูปไม่ถูกส่งไปบริการ AI ภายนอก · ครั้งแรกต้องโหลดโมเดลรวม ~120 MB แล้วเครื่องจำไว้</div>
+    <div class="aiqNote">AI ตรวจ: รูปมืด/ไฟป้ายดับ · รูปเบลอมาก · ถ่ายเอียงมาก · อ่าน Code บนป้ายเทียบกับจุดที่ส่ง (ให้ช่างถ่ายป้าย Code ใกล้ๆ 1 รูป) · หุ่นยนต์ AI ตรวจและบันทึกเองอัตโนมัติ (ปลุกทันทีเมื่อมีรูปเข้า) หน้านี้แสดงผลอย่างเดียว · รูปที่ติดธงถูกบันทึกในชีท _AICheckLog เพื่อใช้แจ้งช่างทีหลัง ไม่ขวางการส่งงาน · รูปไม่ถูกส่งไปบริการ AI ภายนอก</div>
   </div>
 </div></div>
 <script>
@@ -2659,7 +2645,7 @@ var AIQ_LABELS = [   // min = ความมั่นใจขั้นต่�
   { en: 'a very dark photo taken at night with lights off', th: 'รูปมืด / อาจไฟป้ายดับ', min: 0.45, kind: 'dark' },
   { en: 'a tilted, crooked photo taken at a steep angle', th: 'ถ่ายเอียงมาก / ป้ายอาจติดไม่ตรง', min: 0.80, kind: 'tilt' } // เอียงเล็กน้อยรับได้ เตือนเฉพาะ AI มั่นใจ ≥80%
 ];
-var AIQ_AUTO = window.innerWidth >= 900 && !/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)); // มือถือไม่ตรวจเอง กันโหลด 100 MB ผ่านเน็ตมือถือ
+var AIQ_AUTO = false;   // [v2.5] หุ่นยนต์บน GitHub ตรวจที่เดียว (เรียก aiRun เอง) — เปิด Snaphub ไม่โหลดโมเดล 120 MB อีกต่อไป เครื่องไม่หน่วง
 var _aiqPipe = null, _aiqBusy = false, _aiqState = { pending: [], flags: [], stats: {} }, _aiqJob = null, _aiqThumbCache = {};
 
 // [v2.4] ความไว AI ตั้งได้ในแอป (⚙️) — เซิร์ฟเวอร์ส่งค่ามากับ aiPending
@@ -3265,10 +3251,6 @@ function setRender(d) {
     '<textarea id="setInst" rows="7" style="' + IN + ';resize:vertical;line-height:1.6">' + hlEsc((d.installers || []).join('\n')) + '</textarea>' +
     '<button onclick="setCall({action:\'settingsSet\',installers:document.getElementById(\'setInst\').value.split(/\\n/)},this)" style="' + BT + '">บันทึกรายชื่อช่าง (' + (d.installers || []).length + ' คน)</button>' +
 
-    H('🔧 อีเมลทีมซ่อม', 'ช่างกด "แจ้งซ่อม" ในแอป → ส่งถึงแอดมิน (' + hlEsc(d.adminEmail) + ') และอีเมลเหล่านี้ · หลายคนคั่นด้วย , · เว้นว่าง = แอดมินคนเดียว') +
-    '<input id="setRep" type="text" value="' + hlEsc(d.repairEmail) + '" placeholder="ชื่อ@planbmedia.co.th, ชื่อ2@…" style="' + IN + '">' +
-    '<button onclick="setCall({action:\'settingsSet\',repairEmail:document.getElementById(\'setRep\').value},this)" style="' + BT + '">บันทึกอีเมลทีมซ่อม</button>' +
-
     H('🗑️ ช่างลบรูปที่ส่งแล้วได้ภายใน', 'เกินเวลานี้ต้องให้แอดมินลบ (มีผลเมื่อเปิดระบบล็อกอินแล้ว) · รูปที่ลบไปอยู่ถังขยะ Drive กู้คืนได้ 30 วัน') +
     '<div style="display:flex;gap:8px;align-items:center"><input id="setHrs" type="number" min="1" max="720" value="' + d.techDeleteHours + '" style="' + IN + ';flex:1"><span style="color:#aaa">ชั่วโมง</span></div>' +
     '<button onclick="setCall({action:\'settingsSet\',techDeleteHours:document.getElementById(\'setHrs\').value},this)" style="' + BT + '">บันทึก</button>' +
@@ -3281,7 +3263,7 @@ function setRender(d) {
 }
 
 // ═══════════ 🩺 ตรวจสุขภาพระบบ (v2.3) ═══════════
-var SNAPHUB_VERSION = 'v2.4';
+var SNAPHUB_VERSION = 'v2.5';
 function hlEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function hlPost(body) { return fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { return r.json(); }); }
 function hlDot(d) {
