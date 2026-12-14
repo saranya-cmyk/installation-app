@@ -64,7 +64,7 @@ const aiRows = [
 ];
 openNamedSS = (name) => name === '_InstallLog' ? { getActiveSheet: () => ({ getDataRange: () => ({ getValues: () => logRows2 }) }) }
   : { getActiveSheet: () => ({ getDataRange: () => ({ getValues: () => aiRows }), getRange: () => ({ getValue: () => 'x', setValue(){} }) }) };
-const bjob = JSON.parse(aiPending({}).getContent()).byJob;
+const bjob = JSON.parse((bustCache(['resp_aip']), aiPending({})).getContent()).byJob;
 t('การ์ดงาน: สรุป AI ต่องาน (ตรวจ 3 · ติดธง 2 · รอตรวจ 0)', bjob && bjob.J && bjob.J.checked === 3 && bjob.J.flagged === 2 && bjob.J.pending === 0);
 const rep = _aiFlagReport('J', ['A1','A2']);
 t('รายงานธงจัดกลุ่มตามช่าง (สมชาย: A1 รูปมืด, สมหญิง: A2 รูปเบลอ)',
@@ -80,7 +80,7 @@ const logRows3 = [
 ];
 openNamedSS = (name) => name === '_InstallLog' ? { getActiveSheet: () => ({ getDataRange: () => ({ getValues: () => logRows3 }) }) }
   : { getActiveSheet: () => ({ getDataRange: () => ({ getValues: () => [aiRows[0]] }), getRange: () => ({ getValue: () => 'x', setValue(){} }) }) };
-const pend = JSON.parse(aiPending({}).getContent()).pending;
+const pend = JSON.parse((bustCache(['resp_aip']), aiPending({})).getContent()).pending;
 t('AI ตรวจรูปที่เพิ่งส่งก่อนรูปเก่าที่ค้าง', pend.length === 2 && pend[0].id === 'new1');
 
 // ── วันที่จากชีทเป็น Date object ต้องออกมาเป็น yyyy-MM-dd (เดิมกลายเป็น "Mon Oct 05..." / วันเลื่อน) ──
@@ -141,10 +141,10 @@ const bAI = [['checkedAt','jobId','code','fileId','result','reason','score','dec
 const bSheet = { getDataRange: () => ({ getValues: () => bAI }), getLastRow: () => bAI.length,
   getRange: (r, c, n) => ({ getValue: () => 'ocr', setValue(){}, setValues: (v) => { v.forEach(x => bAI.push(x)); } }) };
 openNamedSS = (name) => name === '_InstallLog' ? { getActiveSheet: () => ({ getDataRange: () => ({ getValues: () => bLog }) }) } : { getActiveSheet: () => bSheet };
-const b1 = JSON.parse(aiPending({}).getContent());
+const b1 = JSON.parse((bustCache(['resp_aip']), aiPending({})).getContent());
 t('ครั้งแรก: รูปเก่าที่ค้างไม่ถูกส่งไปตรวจ (pending 0) และไม่นับเป็น "ตรวจแล้ว"', b1.pending.length === 0 && b1.stats.pending === 0 && b1.stats.checked === 1 && bAI.filter(r => r[4] === 'base').length === 2);
 bLog[1][7] = JSON.stringify(['old1','old2','new9']);
-const b2 = JSON.parse(aiPending({}).getContent());
+const b2 = JSON.parse((bustCache(['resp_aip']), aiPending({})).getContent());
 t('รูปที่เข้ามาหลังจากนั้น AI ตรวจตามปกติ', b2.pending.length === 1 && b2.pending[0].id === 'new9');
 
 // ── ส่งเซล: หน้าใส่อีเมลเซล + CC ก่อนส่ง ──
@@ -252,7 +252,7 @@ t('ลูกค้า Portal และลิงก์ยืนยันในอ
 t('แอดมินทำได้ทุกอย่าง', !deny('deleteJob', nok.token) && !deny('saveJob', tkO) && !deny('portalLink', tkO));
 const tkV = JSON.parse(login({ role: 'view', pass: propStore.VIEW_KEY }).getContent()).token;
 t('จอ War Room ดู + บันทึกผล AI ได้ แต่ลบ/สร้างงานไม่ได้', !deny('aiPending', tkV) && !deny('aiSaveChecks', tkV) && !deny('getJobs', tkV) && deny('deleteJob', tkV) && deny('saveJob', tkV));
-t('คนไม่ล็อกอินดูประวัติส่งรูปทุกงานไม่ได้ (ต้องระบุงาน) · ดูรูปย่อด้วย AI ไม่ได้', deny('getInstallLog', '') && deny('getPhotoThumbs', '') && !deny('getInstallLog', tkV) && !deny('getPhotoThumbs', tkV));
+t('คนไม่ล็อกอินดูประวัติส่งรูปทุกงานไม่ได้ (ต้องระบุงาน) · ดูรูปย่อด้วย AI ไม่ได้', deny('getInstallLog', '') && deny('aiThumbs', '') && !deny('getInstallLog', tkV) && !deny('aiThumbs', tkV));
 {
   const pp = { jobId: 'J1' }; _authGate('getInstallLog', '', pp); const pa = { jobId: 'J1', _field: '1' }; _authGate('getInstallLog', tkO, pa);
   t('แอปช่างได้ข้อมูลแบบตัดลิงก์ Drive · แอดมินได้ครบ (ปลอม _field ไม่ได้)', pp._field === '1' && !('_field' in pa));
