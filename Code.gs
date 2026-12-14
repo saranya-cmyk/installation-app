@@ -1,6 +1,6 @@
 /**
  * Installation App — Backend (Apps Script)
- * VERSION: v2.7 — ส่ง Portal ทาง LINE เป็นการ์ดรูป + ลิงก์มีภาพตัวอย่าง (หลังบ้านเหมือน v2.5)
+ * VERSION: v2.8 — ส่ง Portal เข้า LINE เป็นการ์ดจริง (Flex ผ่าน LIFF · ตั้ง LIFF ID ใน ⚙️) · ลิงก์ Portal มีภาพตัวอย่าง
  *          v2.6 — หน้าตาการ์ดงานใน Snaphub โล่งขึ้น (หลังบ้านเหมือน v2.5)
  *          v2.5 — เบาและเร็วขึ้น: AI ตรวจที่หุ่นยนต์ที่เดียว · จำผลรอตรวจ 60 วิ · ลบฟังก์ชันที่ไม่มีใครใช้
  *          v2.4 — ⚙️ ตั้งค่าในแอป: รายชื่อช่าง · อีเมลทีมซ่อม · เวลาที่ช่างลบรูปได้ · ความไว AI (ไม่ต้องแก้โค้ด)
@@ -1569,7 +1569,7 @@ function getPortalLink(p) {
             key = genPortalKey();
             sh.getRange(i + 1, 9).setValue(key);
           }
-          return json({ key: key });
+          return json({ key: key, liffId: _props.getProperty('SET_liffId') || '' });   // [v2.7] LIFF ID = ส่งเป็นการ์ดใน LINE
         }
       }
       return json({ error: 'job not found' });
@@ -2731,7 +2731,7 @@ function _archiveSheetRows_(name, cut) {
 // ═══════════════ [v2.3] 🩺 ตรวจสุขภาพระบบ + ซ่อมได้ในแอป ═══════════════
 // Snaphub → เมนู 🩺 : เห็นทุกเรื่องที่อาจทำให้ระบบหยุด พร้อมปุ่มซ่อม ไม่ต้องเปิด Apps Script
 // ทุกคืนหลัง backup ระบบซ่อมเรื่องที่ซ่อมเองได้ (ตัวตั้งเวลาซ้ำ · ย้ายบันทึกเก่า) แล้วส่งอีเมลการ์ดถ้ายังมีเรื่องต้องดู
-var APP_VERSION = 'v2.7';
+var APP_VERSION = 'v2.8';
 var HEALTH_SHEETS = ['_Jobs', '_InstallLog', '_AICheckLog', '_AIApiLog', '_AuditLog', '_ProblemLog'];
 
 function _hItem_(id, title, status, detail, fix, fixLabel) {
@@ -2919,13 +2919,18 @@ function settingsGet() {
   try {
     var inst = []; try { inst = JSON.parse(getInstallers({}).getContent()).installers || []; } catch (e) {}
     var ss = _installerSheet_(false);
-    return json({ ok: true, version: APP_VERSION, techDeleteHours: _setNum_('techDeleteHours', TECH_DELETE_HOURS, 1, 720),
+    return json({ ok: true, version: APP_VERSION, liffId: _props.getProperty('SET_liffId') || '', techDeleteHours: _setNum_('techDeleteHours', TECH_DELETE_HOURS, 1, 720),
       ai: _aiMin_(), aiDef: AI_MIN_DEF, installers: inst, installersUrl: ss ? ss.getUrl() : '', adminEmail: _ownerEmail_() });
   } catch (e) { return json({ ok: false, error: e.message }); }
 }
 function settingsSet(body) {
   try {
     var changed = [];
+    if (body.liffId !== undefined) {
+      var lid = String(body.liffId || '').trim().replace(/^https?:\/\/liff\.line\.me\//, '').replace(/[/?].*$/, '');
+      if (lid && !/^\d{6,}-[A-Za-z0-9]{6,}$/.test(lid)) return json({ ok: false, error: 'LIFF ID ไม่ถูกต้อง (หน้าตา 1234567890-AbCdEfGh)' });
+      _props.setProperty('SET_liffId', lid); changed.push(lid ? 'LIFF ID (ส่งการ์ด LINE)' : 'ปิดการส่งการ์ด LINE');
+    }
     if (body.techDeleteHours !== undefined) {
       var h = Math.round(Number(body.techDeleteHours));
       if (!(h >= 1 && h <= 720)) return json({ ok: false, error: 'ชั่วโมงต้องอยู่ระหว่าง 1–720' });
