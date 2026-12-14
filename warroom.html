@@ -787,7 +787,7 @@ function aiqReadCode(dataUrl, expected, known) {
 }
 function aiqFetchState() {
   return fetch(SCRIPT_URL + '?action=aiPending').then(function(r){ return r.json(); })
-    .then(function(d) { if (!d.error) _aiqState = d; return _aiqState; });
+    .then(function(d) { if (!d.error) { if (d.aiMin) AIQ_LABELS.forEach(function (l) { if (l.kind && d.aiMin[l.kind]) l.min = Number(d.aiMin[l.kind]); }); _aiqState = d; } return _aiqState; });   // [v2.4] ความไว AI จาก ⚙️ ตั้งค่า
 }
 
 // ตรวจรูปที่ยังไม่เคยตรวจทั้งหมด แล้วบันทึกผลลงชีท
