@@ -11,7 +11,7 @@ function step(name, fn) {
 }
 
 // 1) syntax JS ในทุกไฟล์ html + Code.gs
-['index.html','admin.html','portal.html','warroom.html'].forEach(f => {
+['index.html','admin.html','portal.html','warroom.html','share.html'].forEach(f => {
   step('syntax ' + f, () => {
     const html = fs.readFileSync(path.join(ROOT, f), 'utf-8');
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).filter(s => s.length > 50);
