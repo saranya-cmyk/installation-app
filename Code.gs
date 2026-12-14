@@ -1,6 +1,7 @@
 /**
  * Installation App — Backend (Apps Script)
- * VERSION: v2.4 — ⚙️ ตั้งค่าในแอป: รายชื่อช่าง · อีเมลทีมซ่อม · เวลาที่ช่างลบรูปได้ · ความไว AI (ไม่ต้องแก้โค้ด)
+ * VERSION: v2.5 — เบาและเร็วขึ้น: AI ตรวจที่หุ่นยนต์ที่เดียว · จำผลรอตรวจ 60 วิ · ลบฟังก์ชันที่ไม่มีใครใช้
+ *          v2.4 — ⚙️ ตั้งค่าในแอป: รายชื่อช่าง · อีเมลทีมซ่อม · เวลาที่ช่างลบรูปได้ · ความไว AI (ไม่ต้องแก้โค้ด)
  *          v2.3 — 🩺 ตรวจสุขภาพระบบ + ซ่อมได้ในแอป · ซ่อมตัวเองทุกคืน · ช่างลบได้เฉพาะรูปของงานตัวเอง
  *          v2.2 — ใช้ยาวหลายปี: ค้นรูปเฉพาะเดือนของงาน · ย้ายบันทึกเก่าไป Archive อัตโนมัติ
  *          v2.0 — Production Hardened
@@ -79,7 +80,6 @@ function setupAdminEmail() {
 var CONFIG = {
   DRIVE_FOLDER_ID: _resolveFolderId(),
   ADMIN_EMAIL:     _resolveAdminEmail(),
-  REPAIR_EMAIL:    '', // 🔧 ใส่อีเมลทีมซ่อมตรงนี้ (เว้นว่าง = ส่งหาแอดมินอย่างเดียว, ใส่หลายคนคั่นด้วย ,)
   INSTALLERS_SHEET_ID: '', // 👷 ใส่ ID ชีทรายชื่อช่าง (จาก URL ของชีท) หรือเว้นว่างแล้วตั้งชื่อไฟล์ชีทว่า _Installers ไว้ในโฟลเดอร์แอป
 };
 
@@ -104,7 +104,6 @@ function doPost(e) {
     if (gateP) return gateP;
     _audit_(body);
     if (body.action === 'uploadBatch')     return uploadBatch(body);
-    if (body.action === 'uploadDone')      return uploadDone(body);
     if (body.action === 'saveJob')         return withLock(function(){ return saveJobFn(body.job); });
     if (body.action === 'deleteJob')       return withLock(function(){ return deleteJobFn(body.jobId); });
     if (body.action === 'fixCode')         return withLock(function(){ return fixCode(body); });
@@ -113,7 +112,6 @@ function doPost(e) {
     if (body.action === 'deleteCodeFiles') return withLock(function(){ return deleteCodeFiles(body); });
     if (body.action === 'deletePhotos')    return deletePhotosFn(body);
     if (body.action === 'reportProblem')   return reportProblem(body);
-    if (body.action === 'reportRepair')    return reportRepair(body);
     if (body.action === 'aiSaveChecks')    return withLock(function(){ return aiSaveChecks(body); });
     if (body.action === 'aiDecision')      return withLock(function(){ return aiDecision(body); });
     if (body.action === 'aiDraft')         return aiDraft(body);
@@ -132,13 +130,11 @@ function doGet(e) {
   var gateG = _authGate(p.action, p.t, p);
   if (gateG) return gateG;
   if (p.action === 'getPhotos')      return getPhotos(p);
-  if (p.action === 'getPhotoThumbs') return getPhotoThumbs(p);
   if (p.action === 'aiPending')      return aiPending(p);
   if (p.action === 'aiThumbs')       return aiThumbs(p);
   if (p.action === 'getJobs')        return getJobsList(p);
   if (p.action === 'getInstallLog')  return getInstallLog(p);
   if (p.action === 'getProblemLog')  return getProblemLog(p);
-  if (p.action === 'getRepairLog')   return getRepairLog(p);
   if (p.action === 'getInstallers')  return getInstallers(p);
   if (p.action === 'approveSend') {
     if (p.go === '1') _auditWrite_('ลิงก์ยืนยันในอีเมล', 'approveSend', 'งาน ' + (p.jobId || '') + ' → ' + (p.to || ''));
@@ -164,10 +160,10 @@ function doGet(e) {
 // ฉุกเฉิน (ใช้งานไม่ได้): รัน disableSecurity() ใน Apps Script
 var AUTH_PUBLIC = { '': 1, login: 1, authInfo: 1, otpSend: 1, otpVerify: 1, pwStatus: 1, pwLogin: 1, approveSend: 1, portalData: 1,
   // แอปช่าง (ไม่ต้องล็อกอิน) — ทำได้แค่ส่งรูป/แจ้งปัญหา/ดูงานที่ต้องติด
-  uploadBatch: 1, uploadDone: 1, reportProblem: 1, reportRepair: 1, deletePhotos: 1,
+  uploadBatch: 1, reportProblem: 1, deletePhotos: 1,
   getInstallers: 1, getInstallLog: 1, getPhotos: 1, getJobsField: 1 };
 var AUTH_ACL = {           // งานที่จอ War Room / หุ่นยนต์ AI ทำได้ (แอดมินทำได้ทุกอย่าง · ที่ไม่อยู่ในรายการ = แอดมินเท่านั้น)
-  getJobs: ['view'], getProblemLog: ['view'], aiPending: ['view'], aiThumbs: ['view'], aiSaveChecks: ['view'], getPhotoThumbs: ['view']
+  getJobs: ['view'], getProblemLog: ['view'], aiPending: ['view'], aiThumbs: ['view'], aiSaveChecks: ['view']
 };
 var AUTH_DAYS = { admin: 30, view: 365 };
 var TECH_DELETE_HOURS = 72;  // ช่างลบรูปได้เฉพาะรูปที่ส่งมาไม่เกินกี่ชั่วโมง (แอดมินลบได้ทุกรูป)
@@ -411,13 +407,6 @@ function securitySet(body) {
 function disableSecurity() { _props.deleteProperty('AUTH_ENFORCE'); Logger.log('🔓 ปิดการบังคับล็อกอินชั่วคราวแล้ว'); }
 /** ▶ เปิดบังคับจาก Apps Script (ปกติกดในเมนู 🔒 ได้) */
 function enableSecurity() { _ensureKeys_(); _props.setProperty('AUTH_ENFORCE', '1'); Logger.log('🔒 เปิดใช้แล้ว'); }
-/** ▶ ดูสถานะ + รายชื่อแอดมิน + รหัสจอ */
-function showSecurity() {
-  _ensureKeys_();
-  Logger.log('สถานะ: ' + (_authOn() ? '🔒 บังคับใช้แล้ว' : '🟡 โหมดทดลอง'));
-  Logger.log('แอดมิน: ' + _adminList_().join(', '));
-  Logger.log('รหัสจอ War Room / หุ่นยนต์ AI: ' + _props.getProperty('VIEW_KEY'));
-}
 
 // ═══════════════════════════ CORE HELPERS ═══════════════════════════
 
@@ -503,6 +492,7 @@ function respCache(key, ttlSec, builder) {
   return ContentService.createTextOutput(s).setMimeType(ContentService.MimeType.JSON);
 }
 function bustCache(keys) {
+  if (keys.indexOf('resp_ilog') > -1 && keys.indexOf('resp_aip') < 0) keys = keys.concat(['resp_aip']);   // [v2.5] รูปเปลี่ยน → รายการรอ AI ตรวจเปลี่ยน
   try { CacheService.getScriptCache().removeAll(keys); } catch(e) {}
 }
 
@@ -948,22 +938,7 @@ function _kickAiBot_() {
   }
   return { ok: true };
 }
-/** รันเองใน Apps Script เพื่อทดสอบ/อนุญาตสิทธิ์: ดูผลใน Logger + แท็บ Actions บน GitHub */
-function testKickAiBot() { try { CacheService.getScriptCache().remove('aibot_kick'); } catch (e) {} var r = _kickAiBot_(); Logger.log(JSON.stringify(r)); return r; }
-
-// ── อีเมลส่งรูป ──
-function _noteMailError(msg) {
-  try { _props.setProperty('lastMailError', Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd HH:mm') + ' — ' + String(msg).slice(0, 300)); } catch(e) {}
-}
 // แอปรุ่นที่แคชไว้อาจยังเรียกอยู่ — อีเมลส่งไปแล้วตอนรูปเข้า จึงไม่ต้องทำอะไร
-function uploadDone(body) { return json({ success:true, mailed:false }); }
-// เปิด ?action=mailStatus เพื่อดูว่าอีเมลยังส่งได้ไหม (โควต้าเหลือ / ข้อผิดพลาดล่าสุด)
-function mailStatus() {
-  var q = -1; try { q = MailApp.getRemainingDailyQuota(); } catch(e) {}
-  return json({ adminEmail: CONFIG.ADMIN_EMAIL ? CONFIG.ADMIN_EMAIL.replace(/^(.{2}).*(@.*)$/, '$1***$2') : '(ไม่มี)',
-    quotaLeftToday: q, lastMailOk: _props.getProperty('lastMailOk') || '', lastMailError: _props.getProperty('lastMailError') || '',
-    security: _authOn() ? 'เปิดใช้แล้ว' : 'ยังไม่เปิด (โหมดทดลอง)' });
-}
 
 /** lock สั้นๆ แบบคืนค่า (ใช้ภายใน) */
 function withLock2(fn) {
@@ -1109,9 +1084,6 @@ function latestPhotoEntries(codeStr, months) {
 }
 
 // เผื่อของเดิมเรียกใช้ — คืน array ของ file objects ทั้งหมด
-function findPhotoFiles(codeStr) {
-  return findPhotoEntries(codeStr).map(function(e){ return e.file; });
-}
 
 /** รูปของงาน+จุดนี้ตาม _InstallLog (ใช้จำกัดสิ่งที่แอปช่างเห็น) */
 function _jobCodeImgIds_(jobId, code) {
@@ -1159,25 +1131,6 @@ function getPhotos(params) {
 // ═══════════════ AI ตรวจคุณภาพรูป (รันในเครื่องแอดมิน) ═══════════════
 // ส่งรูปย่อแบบ base64 ให้ Snaphub เอาไปวิเคราะห์ด้วย AI ในเบราว์เซอร์แอดมินเอง
 // รูปไม่ถูกส่งไปบริการ AI ภายนอกใดๆ · ดึงได้เฉพาะรูปในโฟลเดอร์งานติดตั้ง (ผ่าน findPhotoEntries)
-function getPhotoThumbs(params) {
-  try {
-    var code = String(params.code || '').trim();
-    if (!code) return json({ thumbs: [] });
-    var entries = findPhotoEntries(code, params.jobId ? _jobMonths_(params.jobId) : _recentMonths_(6));
-    var out = [];
-    for (var i = 0; i < entries.length && out.length < 6; i++) {
-      var f = entries[i].file;
-      var blob = null;
-      try { blob = f.getThumbnail(); } catch (e) {}
-      if (!blob) continue;
-      out.push({
-        id: f.getId(), name: f.getName(),
-        data: 'data:' + (blob.getContentType() || 'image/png') + ';base64,' + Utilities.base64Encode(blob.getBytes())
-      });
-    }
-    return json({ thumbs: out });
-  } catch (err) { return json({ thumbs: [], error: err.message }); }
-}
 
 // ═══════════════ บันทึกผล AI ตรวจรูป (_AICheckLog) ═══════════════
 // AI (CLIP) รันในเบราว์เซอร์แอดมิน · เซิร์ฟเวอร์ทำหน้าที่แค่ส่งรูปย่อ + บันทึกผล · ไม่มีการเรียก AI ภายนอก
@@ -1209,7 +1162,16 @@ function _aiLogSheet() {
 }
 
 // รายการรูปที่ยังไม่ตรวจ + รูปที่ AI ติดธงแต่แอดมินยังไม่ตัดสิน + สถิติ
+/** [v2.5] เก็บผลไว้ 60 วิ — อ่านชีททั้งชีททุกครั้งช้า · ล้างทันทีเมื่อมีรูปเข้า/ผลตรวจใหม่/ตัดสินธง */
 function aiPending(p) {
+  var c = CacheService.getScriptCache(), hit = getBig_(c, 'resp_aip');
+  if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
+  var out = _aiPendingData_();
+  var txt = JSON.stringify(out);
+  if (!out.error) putBig_(c, 'resp_aip', txt, 60);
+  return ContentService.createTextOutput(txt).setMimeType(ContentService.MimeType.JSON);
+}
+function _aiPendingData_() {
   try {
     var index = _aiPhotoIndex();
     var sheet = _aiLogSheet();
@@ -1251,9 +1213,9 @@ function aiPending(p) {
     allIds.forEach(function(id){ bj(index[id].jobId).pending++; });
     var ids = allIds.slice().reverse().slice(0, 200);
     var pending = ids.map(function(id){ return { jobId: index[id].jobId, code: index[id].code, id: id }; });
-    return json({ pending: pending, flags: flags, aiMin: _aiMin_(),
-      stats: { checked: nChecked, flagged: nFlag, decided: nDecided, codeMatch: Object.keys(codeOk).length, pending: allIds.length }, byJob: byJob });
-  } catch (err) { return json({ pending: [], flags: [], error: err.message }); }
+    return { pending: pending, flags: flags, aiMin: _aiMin_(),
+      stats: { checked: nChecked, flagged: nFlag, decided: nDecided, codeMatch: Object.keys(codeOk).length, pending: allIds.length }, byJob: byJob };
+  } catch (err) { return { pending: [], flags: [], error: err.message }; }
 }
 
 // ส่งรูปย่อตาม ID — ยอมเฉพาะรูปที่อยู่ในดัชนีงานติดตั้งเท่านั้น (ขอไฟล์อื่นใน Drive ไม่ได้)
@@ -1297,6 +1259,7 @@ function aiSaveChecks(body) {
   }
   if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, AI_LOG_HEADER.length).setValues(add);
   _aiReconcileWrongSign(sh);
+  bustCache(['resp_aip']);
   return json({ success: true, saved: add.length });
 }
 
@@ -1321,6 +1284,7 @@ function aiDecision(body) {
   for (var i = data.length - 1; i >= 1; i--) {
     if (String(data[i][3]) === fid) {
       sh.getRange(i + 1, 8, 1, 2).setValues([[d, Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd HH:mm:ss')]]);
+      bustCache(['resp_aip']);
       return json({ success: true });
     }
   }
@@ -1558,108 +1522,6 @@ function buildProblemLog() {
 
 // ═══════════════════════════ REPAIR REPORT (แจ้งซ่อม) ═══════════════════════════
 
-/**
- * ช่างแจ้งซ่อมป้าย: ไฟดับ / ป้ายขาด / โครงสร้างเสียหาย / อุบัติเหตุ ฯลฯ
- * - เก็บรูปหน้างานเข้า Drive: _แจ้งซ่อม/yyyy-MM-dd/CODE
- * - บันทึกลง _RepairLog
- * - ส่งอีเมลด่วนถึงแอดมิน + ทีมซ่อม (ถ้าตั้ง REPAIR_EMAIL ไว้) พร้อมพิกัด GPS กดเปิดแผนที่ได้
- */
-function reportRepair(body) {
-  try {
-    var code       = String(body.code||'').trim().toUpperCase() || 'ไม่ระบุจุด';
-    var jobId      = body.jobId      || '';
-    var jobName    = body.jobName    || '';
-    var media      = body.media      || '';
-    var repairType = body.repairType || 'อื่นๆ';
-    var detail     = body.detail     || '';
-    var installer  = body.installer  || '';
-    var lat        = body.lat        || '';
-    var lng        = body.lng        || '';
-    var photos     = body.photos     || [];
-    var timestamp  = body.timestamp  || new Date().toISOString();
-
-    var now = new Date();
-    var dateStr = Utilities.formatDate(now,'Asia/Bangkok','yyyy-MM-dd');
-    var timeStr = Utilities.formatDate(now,'Asia/Bangkok','dd/MM/yyyy HH:mm');
-
-    // อัปโหลดรูปหน้างาน (พลาดรูปไหนข้าม ไม่ล่มทั้งรายการ)
-    var folderUrl = '';
-    var photoLinks = [];
-    if (photos.length) {
-      try {
-        var repairFolder = withLock2(function() {
-          var root = DriveApp.getFolderById(CONFIG.DRIVE_FOLDER_ID);
-          return mkFolder(mkFolder(mkFolder(root, '_แจ้งซ่อม'), dateStr), code);
-        });
-        folderUrl = repairFolder.getUrl();
-        for (var i = 0; i < Math.min(photos.length, 6); i++) {
-          try {
-            var p = photos[i];
-            var ext = (String(p.name||'').split('.').pop()||'jpg').toLowerCase();
-            if (!/^(jpg|jpeg|png|webp|gif)$/.test(ext)) ext = 'jpg';
-            var f = withRetry(function() {
-              return repairFolder.createFile(Utilities.newBlob(
-                Utilities.base64Decode(p.data), p.type||'image/jpeg',
-                'REPAIR_' + code + '_' + pad(i+1) + '.' + ext));
-            });
-            try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch(e) {}
-            photoLinks.push('https://drive.google.com/file/d/' + f.getId() + '/view');
-          } catch(e) { Logger.log('repair photo: '+e.message); }
-        }
-      } catch(e) { Logger.log('repair folder: '+e.message); }
-    }
-
-    // บันทึกลง _RepairLog
-    try {
-      withLock2(function() {
-        var folder = DriveApp.getFolderById(CONFIG.DRIVE_FOLDER_ID);
-        var rf = folder.getFilesByName('_RepairLog');
-        var ss;
-        if (rf.hasNext()) { ss = SpreadsheetApp.open(rf.next()); }
-        else {
-          ss = SpreadsheetApp.create('_RepairLog');
-          folder.addFile(DriveApp.getFileById(ss.getId()));
-          DriveApp.getRootFolder().removeFile(DriveApp.getFileById(ss.getId()));
-          ss.getActiveSheet().appendRow(['timestamp','code','jobId','jobName','media','repairType','detail','installer','lat','lng','photos','folderUrl','status']);
-        }
-        ss.getActiveSheet().appendRow([timestamp, code, jobId, jobName, media, repairType, detail,
-          installer, lat, lng, photoLinks.length, folderUrl, 'แจ้งใหม่']);
-        return true;
-      });
-    } catch(e) { Logger.log('RepairLog: '+e.message); }
-
-    // อีเมลด่วน
-    var mapLink = (lat && lng) ? 'https://www.google.com/maps?q=' + lat + ',' + lng : '';
-    var html = '<div style="font-family:Sarabun,Arial,sans-serif;max-width:640px;padding:24px">'+
-      '<div style="background:#c62828;color:#fff;padding:14px 18px;border-radius:10px 10px 0 0">'+
-        '<h2 style="margin:0;font-size:20px">🔧 แจ้งซ่อมด่วน — ' + repairType + '</h2></div>'+
-      '<div style="border:1px solid #e5e5e5;border-top:none;border-radius:0 0 10px 10px;padding:18px">'+
-        '<table style="width:100%;font-size:14px;border-collapse:collapse">'+
-          '<tr><td style="padding:6px 0;color:#888;width:110px">จุด (Code)</td><td style="font-family:monospace;font-weight:bold;font-size:16px">' + code + '</td></tr>'+
-          (jobName ? '<tr><td style="padding:6px 0;color:#888">งาน</td><td>' + jobName + '</td></tr>' : '')+
-          (media ? '<tr><td style="padding:6px 0;color:#888">สื่อ</td><td>' + media + '</td></tr>' : '')+
-          '<tr><td style="padding:6px 0;color:#888">อาการ</td><td style="font-weight:bold;color:#c62828">' + repairType + '</td></tr>'+
-          (detail ? '<tr><td style="padding:6px 0;color:#888">รายละเอียด</td><td>' + detail + '</td></tr>' : '')+
-          '<tr><td style="padding:6px 0;color:#888">ผู้แจ้ง</td><td>' + installer + '</td></tr>'+
-          '<tr><td style="padding:6px 0;color:#888">เวลา</td><td>' + timeStr + '</td></tr>'+
-        '</table>'+
-        '<div style="margin-top:16px">'+
-          (mapLink ? '<a href="'+mapLink+'" style="background:#1665c1;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block;margin-right:8px">📍 เปิดแผนที่จุดเกิดเหตุ</a>' : '')+
-          (folderUrl ? '<a href="'+folderUrl+'" style="background:'+PLANB_BLUE+';color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block">📷 ดูรูปหน้างาน ('+photoLinks.length+' รูป)</a>' : '')+
-        '</div></div></div>';
-
-    var to = CONFIG.ADMIN_EMAIL;
-    var rep = _repairEmail_(); if (rep) to += ',' + rep;
-    try {
-      MailApp.sendEmail({ to: to,
-        subject: '🔧 [แจ้งซ่อมด่วน] ' + code + ' — ' + repairType + (jobName ? ' — ' + jobName : ''),
-        htmlBody: _wrapMail_(html) });
-    } catch(e) { Logger.log('repair mail: '+e.message); }
-
-    bustCache(['resp_rlog']);
-    return json({ success:true, photos:photoLinks.length, folderUrl:folderUrl });
-  } catch(err) { return json({ success:false, error:err.message }); }
-}
 
 function getInstallers(params) {
   return respCache('resp_installers', 300, function() {
@@ -1684,25 +1546,6 @@ function getInstallers(params) {
   });
 }
 
-function getRepairLog(params) {
-  return respCache('resp_rlog', 60, buildRepairLog);
-}
-function buildRepairLog() {
-  try {
-    var ss = openNamedSS('_RepairLog', null);
-    if (!ss) return { repairs: [] };
-    var rows = ss.getActiveSheet().getDataRange().getValues();
-    var repairs = [];
-    for (var i = 1; i < rows.length; i++) {
-      repairs.push({ timestamp: rows[i][0] ? String(rows[i][0]) : '', code: rows[i][1],
-        jobId: rows[i][2], jobName: rows[i][3], media: rows[i][4],
-        repairType: rows[i][5], detail: rows[i][6], installer: rows[i][7],
-        lat: rows[i][8], lng: rows[i][9], photos: rows[i][10],
-        folderUrl: rows[i][11], status: rows[i][12] || '' });
-    }
-    return { repairs: repairs };
-  } catch(e) { return { repairs: [], error: e.message }; }
-}
 
 // ═══════════════════════════ CUSTOMER PORTAL ═══════════════════════════
 
@@ -2173,47 +2016,6 @@ function backfillPhotoIndex() {
   }
 }
 
-/**
- * ═══ ตัววินิจฉัย Auto-archive: รันแล้วดู Execution log ═══
- * บอกทุกงานว่าทำไมจบ/ไม่จบ พร้อมรายชื่อจุดที่ขาด log
- */
-function diagnoseArchive() {
-  var out = buildJobsList();
-  var jobs = out.jobs || [];
-  if (!jobs.length) { Logger.log('ไม่มีงาน'); return; }
-
-  // ดึงชุด code ที่มี log ต่อ job มาโชว์จุดที่ขาด
-  var doneMap = {};
-  try {
-    var lss = openNamedSS('_InstallLog', null);
-    if (lss) {
-      var lrows = lss.getActiveSheet().getDataRange().getValues();
-      for (var i = 1; i < lrows.length; i++) {
-        if (!lrows[i][0]) continue;
-        if (!doneMap[lrows[i][0]]) doneMap[lrows[i][0]] = {};
-        doneMap[lrows[i][0]][String(lrows[i][1]).trim().toUpperCase()] = true;
-      }
-    }
-  } catch(e) {}
-
-  var todayD = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
-  jobs.forEach(function(j) {
-    var missing = [];
-    (j.spots||[]).forEach(function(s) {
-      var c = String(s.code).trim().toUpperCase();
-      if (!(doneMap[j.id] && doneMap[j.id][c])) missing.push(s.code);
-    });
-    var endRaw = j.dateEnd ? String(j.dateEnd) : '(ไม่มี)';
-    var complete = j.done >= j.total && j.total > 0;
-    var reason;
-    if (j.archived) reason = '✅ จบแล้ว (เข้าหมวด archive)';
-    else if (!complete) reason = '⛔ ยังไม่ครบ — ขาด log ' + missing.length + ' จุด: ' + missing.slice(0,8).join(', ') + (missing.length>8?' ...':'');
-    else if (!j.dateEnd) reason = '⏳ ครบแล้ว แต่ไม่มีวันสิ้นสุด — รอครบ 7 วันหลังติดจุดสุดท้าย';
-    else reason = '⏳ ครบแล้ว แต่ยังไม่เลยวันสิ้นสุด (สิ้นสุด: ' + endRaw + ' / วันนี้: ' + todayD + ')';
-    Logger.log('[' + j.name + '] ' + j.done + '/' + j.total + ' | สิ้นสุด: ' + endRaw + ' → ' + reason);
-  });
-  Logger.log('— จบรายงาน —');
-}
 
 /**
  * ═══ Backup อัตโนมัติ ═══
@@ -2927,7 +2729,7 @@ function _archiveSheetRows_(name, cut) {
 // ═══════════════ [v2.3] 🩺 ตรวจสุขภาพระบบ + ซ่อมได้ในแอป ═══════════════
 // Snaphub → เมนู 🩺 : เห็นทุกเรื่องที่อาจทำให้ระบบหยุด พร้อมปุ่มซ่อม ไม่ต้องเปิด Apps Script
 // ทุกคืนหลัง backup ระบบซ่อมเรื่องที่ซ่อมเองได้ (ตัวตั้งเวลาซ้ำ · ย้ายบันทึกเก่า) แล้วส่งอีเมลการ์ดถ้ายังมีเรื่องต้องดู
-var APP_VERSION = 'v2.4';
+var APP_VERSION = 'v2.5';
 var HEALTH_SHEETS = ['_Jobs', '_InstallLog', '_AICheckLog', '_AIApiLog', '_AuditLog', '_ProblemLog'];
 
 function _hItem_(id, title, status, detail, fix, fixLabel) {
@@ -3094,17 +2896,13 @@ function selfHeal() {
   return { fixed: fixed, bad: bad.length, mailed: true };
 }
 
-// ═══════════════ [v2.4] ⚙️ ตั้งค่าในแอป — ไม่ต้องแก้โค้ด ═══════════════
+// ═══════════════ [v2.4] ⚙️ ตั้งค่าในแอป — ไม่ต้องแก้โค้ด (รายชื่อช่าง · เวลาที่ช่างลบรูปได้ · ความไว AI) ═══════════════
 // เก็บใน Script properties ชื่อขึ้นต้น SET_ · ไม่ได้ตั้ง = ใช้ค่าเดิมในโค้ด
 // รายชื่อช่างเขียนลงชีทเดิม (_Installers หรือชีทที่ระบุใน INSTALLERS_SHEET_ID) — คอลัมน์แรกเท่านั้น คอลัมน์อื่นไม่แตะ
 var AI_MIN_DEF = { blur: 0.80, dark: 0.45, tilt: 0.80 };
 function _setNum_(k, d, lo, hi) {
   var raw = _props.getProperty('SET_' + k); if (raw === null || raw === '') return d;
   var v = Number(raw); return isFinite(v) && v >= lo && v <= hi ? v : d;
-}
-function _repairEmail_() {
-  var v = _props.getProperty('SET_repairEmail');
-  return String(v !== null ? v : (CONFIG.REPAIR_EMAIL || '')).trim();
 }
 function _aiMin_() {
   return { blur: _setNum_('aiBlur', AI_MIN_DEF.blur, 0.3, 0.99), dark: _setNum_('aiDark', AI_MIN_DEF.dark, 0.3, 0.99), tilt: _setNum_('aiTilt', AI_MIN_DEF.tilt, 0.3, 0.99) };
@@ -3119,19 +2917,13 @@ function settingsGet() {
   try {
     var inst = []; try { inst = JSON.parse(getInstallers({}).getContent()).installers || []; } catch (e) {}
     var ss = _installerSheet_(false);
-    return json({ ok: true, version: APP_VERSION, repairEmail: _repairEmail_(), techDeleteHours: _setNum_('techDeleteHours', TECH_DELETE_HOURS, 1, 720),
+    return json({ ok: true, version: APP_VERSION, techDeleteHours: _setNum_('techDeleteHours', TECH_DELETE_HOURS, 1, 720),
       ai: _aiMin_(), aiDef: AI_MIN_DEF, installers: inst, installersUrl: ss ? ss.getUrl() : '', adminEmail: _ownerEmail_() });
   } catch (e) { return json({ ok: false, error: e.message }); }
 }
 function settingsSet(body) {
   try {
     var changed = [];
-    if (body.repairEmail !== undefined) {
-      var list = String(body.repairEmail || '').split(/[,\s;]+/).map(function (x) { return x.trim().toLowerCase(); }).filter(String);
-      var badEm = list.filter(function (x) { return !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(x); });
-      if (badEm.length) return json({ ok: false, error: 'อีเมลไม่ถูกต้อง: ' + badEm.join(', ') });
-      _props.setProperty('SET_repairEmail', list.join(',')); changed.push('อีเมลทีมซ่อม');
-    }
     if (body.techDeleteHours !== undefined) {
       var h = Math.round(Number(body.techDeleteHours));
       if (!(h >= 1 && h <= 720)) return json({ ok: false, error: 'ชั่วโมงต้องอยู่ระหว่าง 1–720' });
@@ -3144,7 +2936,7 @@ function settingsSet(body) {
         if (!(v >= 0.3 && v <= 0.99)) throw new Error('ความไว AI ต้องอยู่ระหว่าง 30–99%');
         _props.setProperty('SET_ai' + k.charAt(0).toUpperCase() + k.slice(1), String(Math.round(v * 100) / 100));
       });
-      changed.push('ความไว AI');
+      changed.push('ความไว AI'); bustCache(['resp_aip']);
     }
     if (body.installers) {
       var seen = {}, names = [];
