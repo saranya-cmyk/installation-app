@@ -58,6 +58,8 @@ step('กฎเทียบ Code ของ AI', () => { execSync('node ' + JSON.
 
 step('🩺 ตรวจสุขภาพระบบ + ซ่อมตัวเอง', () => { execSync('node ' + JSON.stringify(path.join(__dirname, 'health.test.js')), { stdio: 'pipe' }); });
 
+step('⚙️ ตั้งค่าในแอป', () => { execSync('node ' + JSON.stringify(path.join(__dirname, 'settings.test.js')), { stdio: 'pipe' }); });
+
 // 5) smoke ทุกหน้า (jsdom)
 step('smoke ทุกหน้า', () => { execSync('node ' + JSON.stringify(path.join(__dirname, 'smoke.test.js')), { stdio: 'pipe' }); });
 
