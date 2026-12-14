@@ -55,4 +55,8 @@ set({ ai: { blur: 0.85 } }); assert.strictEqual(JSON.parse(aiPending({})._s).aiM
 _aiPendingData_ = () => ({ pending: [], flags: [], error: 'x' }); bustCache(['resp_aip']); aiPending({}); builds = 0;
 _aiPendingData_ = () => { builds++; return { pending: [], flags: [] }; }; aiPending({}); assert.strictEqual(builds, 1, 'ผลที่ error ไม่ถูกจำไว้');
 assert.ok(typeof getPhotoThumbs === 'undefined' && typeof reportRepair === 'undefined' && typeof uploadDone === 'undefined', 'ฟังก์ชันที่ไม่มีใครใช้ถูกลบแล้ว');
+// [v2.8] LIFF ID สำหรับส่งการ์ด LINE
+assert.strictEqual(set({ liffId: 'abc' }).ok, false, 'LIFF ID ผิดรูปแบบไม่บันทึก');
+assert.strictEqual(set({ liffId: 'https://liff.line.me/2001234567-AbCdEfGh?x=1' }).liffId, '2001234567-AbCdEfGh', 'วางลิงก์ LIFF ทั้งเส้นก็ได้');
+assert.strictEqual(set({ liffId: '' }).liffId, '', 'เว้นว่าง = ปิด กลับไปส่งข้อความ + ลิงก์');
 console.log('ok');
