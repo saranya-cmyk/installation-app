@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ส่งการ์ดสถานะติดตั้ง — Plan B Media</title>
+<style>
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#111;color:#eee;
+       font-family:'IBM Plex Sans Thai','Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif;text-align:center;padding:24px;box-sizing:border-box}
+  .box{max-width:360px}
+  .big{font-size:42px;margin-bottom:10px}
+  .t{font-size:18px;font-weight:700;margin-bottom:6px}
+  .s{font-size:14px;color:#9a9a9a;line-height:1.6}
+  button{margin-top:18px;padding:13px 22px;border:0;border-radius:12px;background:#06C755;color:#fff;font-size:16px;font-weight:700;cursor:pointer;font-family:inherit}
+</style>
+</head>
+<body>
+<div class="box" id="box"><div class="big">⏳</div><div class="t">กำลังเปิด LINE…</div></div>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+// [v2.7] หน้าส่ง "การ์ด" Portal เข้าแชท LINE (LIFF · shareTargetPicker)
+// Snaphub เปิดหน้านี้ผ่าน https://liff.line.me/<LIFF ID>?lid=<LIFF ID>&d=<ข้อมูลงาน>
+// เลือกแชท/กลุ่มลูกค้า → LINE ส่งเป็นการ์ด (Flex Message) มีรูป · ความคืบหน้า · ปุ่มเปิด Portal
+function q(k) {
+  var u = new URLSearchParams(location.search), v = u.get(k);
+  if (v) return v;
+  var st = u.get('liff.state');                       // ครั้งแรกที่เปิดจาก liff.line.me พารามิเตอร์อยู่ใน liff.state
+  if (st) { try { return new URLSearchParams(decodeURIComponent(st).replace(/^[^?]*\?/, '')).get(k); } catch (e) {} }
+  return null;
+}
+function show(icon, title, sub, btn) {
+  document.getElementById('box').innerHTML = '<div class="big">' + icon + '</div><div class="t">' + title + '</div>' +
+    (sub ? '<div class="s">' + sub + '</div>' : '') + (btn ? '<button id="again">' + btn + '</button>' : '');
+  if (btn) document.getElementById('again').onclick = send;
+}
+function dec(s) {
+  s = String(s || '').replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+  return JSON.parse(decodeURIComponent(escape(atob(s))));
+}
+var D = null;
+try { D = dec(q('d')); } catch (e) {}
+
+function flex(d) {
+  // ธีมเดียวกับภาพตัวอย่างลิงก์ Portal: พื้นดำ · แถบเขียวมะนาวด้านบน · ตัวหนังสือขาว/เทา
+  var LIME = '#c8f542', BG = '#111111', GRAY = '#9a9a9a', LINE_C = '#2a2a2a';
+  var pct = d.t ? Math.round(d.d / d.t * 100) : 0, full = d.t && d.d >= d.t;
+  var row = function (k, v) {
+    return { type: 'box', layout: 'baseline', spacing: 'md', contents: [
+      { type: 'text', text: k, size: 'sm', color: GRAY, flex: 3 },
+      { type: 'text', text: String(v), size: 'sm', color: '#ffffff', weight: 'bold', wrap: true, flex: 7 } ] };
+  };
+  var rows = [];
+  if (d.p) rows.push(row('สินค้า', d.p));
+  if (d.m) rows.push(row('สื่อ', d.m));
+  rows.push(row('จำนวน', d.t + ' ป้าย'));
+  if (d.r) rows.push(row('ช่วงติดตั้ง', d.r));
+  var bubble = {
+    type: 'bubble', size: 'mega',
+    styles: { header: { backgroundColor: LIME }, body: { backgroundColor: BG }, footer: { backgroundColor: BG } },
+    header: { type: 'box', layout: 'vertical', paddingAll: '0px', height: '6px', contents: [{ type: 'filler' }] },
+    // รูปด้านบน = รูปหน้างานจริงล่าสุดของงานนี้เท่านั้น · ยังไม่มีรูป = ไม่มีรูป (ไม่ใช้รูปจำลอง)
+    hero: d.i ? { type: 'image', url: 'https://lh3.googleusercontent.com/d/' + d.i + '=w1024', size: 'full', aspectRatio: '20:13', aspectMode: 'cover', action: { type: 'uri', uri: d.u } } : undefined,
+    body: { type: 'box', layout: 'vertical', paddingAll: '20px', spacing: 'md', contents: [
+      { type: 'text', text: 'PLAN B MEDIA', size: 'xs', color: LIME, weight: 'bold' },
+      { type: 'text', text: 'รายงานสถานะการติดตั้ง', size: 'xs', color: GRAY, margin: 'none' },
+      { type: 'text', text: d.n || '-', size: 'xl', weight: 'bold', wrap: true, color: '#ffffff', maxLines: 2, margin: 'md' },
+      { type: 'separator', margin: 'lg', color: LINE_C },
+      { type: 'box', layout: 'vertical', spacing: 'sm', margin: 'lg', contents: rows },
+      { type: 'separator', margin: 'lg', color: LINE_C },
+      { type: 'box', layout: 'horizontal', margin: 'lg', contents: [
+        { type: 'text', text: 'ติดตั้งแล้ว', size: 'sm', color: GRAY, gravity: 'bottom', flex: 0 },
+        { type: 'text', text: d.d + ' / ' + d.t + ' ป้าย', size: 'lg', weight: 'bold', color: full ? '#22c55e' : '#ffffff', align: 'end' }
+      ] },
+      { type: 'box', layout: 'vertical', height: '8px', backgroundColor: LINE_C, cornerRadius: '4px', margin: 'sm', contents: [
+        { type: 'box', layout: 'vertical', height: '8px', width: Math.max(pct, 3) + '%', backgroundColor: full ? '#22c55e' : LIME, cornerRadius: '4px', contents: [{ type: 'filler' }] }
+      ] },
+      { type: 'text', text: full ? '✓ ติดตั้งครบทุกป้ายแล้ว' : pct + '% · อัปเดตต่อเนื่องในลิงก์', size: 'xs', color: full ? '#22c55e' : GRAY }
+    ] },
+    footer: { type: 'box', layout: 'vertical', paddingAll: '16px', paddingTop: '4px', contents: [
+      { type: 'button', style: 'secondary', color: LIME, height: 'sm', action: { type: 'uri', label: 'ดูรูปทุกป้าย + แผนที่', uri: d.u } }
+    ] }
+  };
+  if (!bubble.hero) delete bubble.hero;
+  return { type: 'flex', altText: '📊 สถานะติดตั้ง ' + d.n + (d.m ? ' · ' + d.m : '') + ' — ' + d.d + '/' + d.t + ' ป้าย', contents: bubble };
+}
+
+function send() {
+  if (!liff.isApiAvailable('shareTargetPicker')) {
+    return show('⚠️', 'ส่งการ์ดไม่ได้', 'ยังไม่ได้เปิด "shareTargetPicker" ในหน้าตั้งค่า LIFF ของ LINE Developers — หรือ LINE ในเครื่องเก่าเกินไป');
+  }
+  liff.shareTargetPicker([flex(D)], { isMultiple: true }).then(function (res) {
+    if (res) {
+      show('✅', 'ส่งการ์ดแล้ว', 'ปิดหน้านี้ได้เลย', 'ส่งให้แชทอื่นอีก');
+      if (liff.isInClient()) setTimeout(function () { try { liff.closeWindow(); } catch (e) {} }, 1200);
+    } else show('↩️', 'ยกเลิกการส่ง', '', 'เลือกแชทอีกครั้ง');
+  }).catch(function (e) { show('⚠️', 'ส่งไม่สำเร็จ', String(e && e.message || e), 'ลองอีกครั้ง'); });
+}
+
+(function start() {
+  var lid = q('lid');
+  if (!D || !D.u || !lid) return show('⚠️', 'ลิงก์ไม่ครบ', 'เปิดหน้านี้จากปุ่ม "ส่งการ์ดลูกค้าเข้า LINE" ใน Snaphub');
+  liff.init({ liffId: lid }).then(function () {
+    if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+    show('💬', 'เลือกแชทที่จะส่ง', 'การ์ด: ' + (D.n || ''), 'เลือกแชท');
+    send();
+  }).catch(function (e) { show('⚠️', 'เปิด LINE ไม่สำเร็จ', 'ตรวจ LIFF ID ในเมนู ⚙️ ของ Snaphub · ' + String(e && e.message || e)); });
+})();
+</script>
+</body>
+</html>
