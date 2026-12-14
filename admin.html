@@ -381,7 +381,7 @@ var SNAP_AUTH = {"role": "admin", "key": "snapAuth_admin", "title": "Snaphub · 
   <div class="bar-title"><span class="lg-snap">SNAP</span><span class="lg-hub">HUB</span></div>
   <div style="display:flex;align-items:center;gap:8px">
     <div id="newPhotoBadge" style="display:none;background:#ff4444;color:#fff;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:600">🔔 มีรูปใหม่</div>
-    <div style="display:flex;gap:8px;align-items:center"><button type="button" id="hlBtn" onclick="healthMenu()" title="ตรวจสุขภาพระบบ" style="position:relative;background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🩺<span id="hlDot" style="display:none;position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;border-radius:8px;background:#e5484d;color:#fff;font-size:10px;line-height:16px;font-weight:700;padding:0 3px"></span></button><button type="button" onclick="setMenu()" title="ตั้งค่า" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">⚙️</button><button type="button" onclick="secMenu()" title="ความปลอดภัย" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🔒</button><div class="admin-badge">Admin Only</div><span title="เวอร์ชัน Snaphub" style="font-size:10px;color:#888;border:1px solid #333;border-radius:20px;padding:3px 8px">v2.7</span></div>
+    <div style="display:flex;gap:8px;align-items:center"><button type="button" id="hlBtn" onclick="healthMenu()" title="ตรวจสุขภาพระบบ" style="position:relative;background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🩺<span id="hlDot" style="display:none;position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;border-radius:8px;background:#e5484d;color:#fff;font-size:10px;line-height:16px;font-weight:700;padding:0 3px"></span></button><button type="button" onclick="setMenu()" title="ตั้งค่า" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">⚙️</button><button type="button" onclick="secMenu()" title="ความปลอดภัย" style="background:transparent;border:1px solid #444;border-radius:20px;color:#ddd;padding:5px 11px;font-size:14px;cursor:pointer">🔒</button><div class="admin-badge">Admin Only</div><span title="เวอร์ชัน Snaphub" style="font-size:10px;color:#888;border:1px solid #333;border-radius:20px;padding:3px 8px">v2.8</span></div>
   </div>
 </div>
 <div class="tabs">
@@ -1908,12 +1908,18 @@ function loadMapPhotos(code, jobId) {
 }
 
 // ดึงลิงก์ลูกค้า + สร้างข้อความพร้อมส่ง (ใช้ร่วมทั้งปุ่มคัดลอกและปุ่มส่ง LINE)
-function fetchPortalMsg(jobId) {
+function fetchPortalInfo(jobId) {
   return fetch(SCRIPT_URL + '?action=portalLink&jobId=' + encodeURIComponent(jobId))
     .then(function(r){ return r.json(); })
     .then(function(res) {
       if (!res.key) throw new Error(res.error || 'สร้างลิงก์ไม่สำเร็จ');
-      var url = 'https://saranya-cmyk.github.io/installation-app/portal.html?key=' + res.key;
+      return { url: 'https://saranya-cmyk.github.io/installation-app/portal.html?key=' + res.key, liffId: res.liffId || '' };
+    });
+}
+function fetchPortalMsg(jobId) {
+  return fetchPortalInfo(jobId)
+    .then(function(info) {
+      var url = info.url;
       var job = jobs.find(function(j){ return j.id === jobId; });
       function dmy(s) {
         if (!s) return '';
@@ -1948,121 +1954,51 @@ function copyPortalLink(btn) {
 }
 
 // ส่งลิงก์ลูกค้าเข้า LINE — เลือกคน/กลุ่มในหน้าจอ LINE ได้เลย
-// ═══ [v2.7] ส่ง Portal ทาง LINE เป็นการ์ดสวยๆ: ① การ์ดรูป (ชื่องาน · ความคืบหน้า · รูปล่าสุด) ② ลิงก์ (มีภาพตัวอย่างในแชท) ═══
+// ═══ [v2.8] ส่ง Portal เข้า LINE เป็น "การ์ด" ═══
+// ตั้ง LIFF ID ใน ⚙️ แล้ว → เปิดหน้า share.html ใน LINE → เลือกแชท → ส่งเป็นการ์ด (รูปล่าสุด · ชื่องาน · ความคืบหน้า · ปุ่มเปิด Portal)
+// ยังไม่ตั้ง → ส่งข้อความสั้น + ลิงก์ (LINE ขึ้นภาพตัวอย่างของลิงก์เป็นการ์ดใหญ่)
+function _b64u(o) { return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+/** ชื่อสินค้าจากจุดในงาน (ไม่ซ้ำ) — ถ้าเหมือนชื่องานไม่ต้องแสดงซ้ำ · หลายสินค้าแสดง 2 ชื่อแรก + "อีก N" */
+function jcProducts(job) {
+  var seen = {}, list = [];
+  (job.spots || []).forEach(function(s){ var p = String(s.product || '').trim(); if (p && !seen[p.toLowerCase()]) { seen[p.toLowerCase()] = 1; list.push(p); } });
+  if (!list.length || (list.length === 1 && list[0].toLowerCase() === String(job.name || '').trim().toLowerCase())) return '';
+  return list.slice(0, 2).join(', ') + (list.length > 2 ? ' และอีก ' + (list.length - 2) : '');
+}
+function jcMedia(job) {
+  if (job.media) return job.media;
+  var seen = {}, list = [];
+  (job.spots || []).forEach(function(s){ var m = String(s.media || '').trim(); if (m && !seen[m]) { seen[m] = 1; list.push(m); } });
+  return list.slice(0, 2).join(', ') + (list.length > 2 ? ' และอีก ' + (list.length - 2) : '');
+}
 function sharePortalToLine(btn) {
   var jobId = btn.getAttribute('data-jobid');
   var job = jobs.find(function(j){ return j.id === jobId; });
   if (!job) return;
-  var ov = document.getElementById('pcOv'); if (ov) ov.remove();
-  ov = document.createElement('div'); ov.id = 'pcOv';
-  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;overflow:auto';
-  ov.innerHTML = '<div style="color:#aaa">⏳ กำลังทำการ์ด…</div>';
-  ov.addEventListener('click', function(e){ if (e.target === ov) ov.remove(); });
-  document.body.appendChild(ov);
-  var log = codeLog[jobId] || {};
-  var codes = Object.keys(log).filter(function(c){ return log[c].status === 'sent' && job.spots.find(function(s){ return s.code === c; }); });
-  var latest = codes.slice().sort(function(x, y){ return String(log[y].installedAt || '').localeCompare(String(log[x].installedAt || '')); });
-  var picIds = []; latest.forEach(function(c){ var im = (log[c].imgs || [])[0]; if (im && picIds.length < 3) picIds.push(im); });
-  var thumbsP = picIds.length ? fetch(SCRIPT_URL + '?action=aiThumbs&full=1&ids=' + picIds.join(',')).then(function(r){ return r.json(); })
-      .then(function(res){ var m = {}; (res.thumbs || []).forEach(function(t){ m[t.id] = t.data; }); return picIds.map(function(id){ return m[id]; }).filter(Boolean); }).catch(function(){ return []; })
-    : Promise.resolve([]);
-  Promise.all([fetchPortalMsg(jobId), thumbsP]).then(function(r) {
-    var msg = r[0];
-    return portalCardBuild(job, codes.length, job.spots.length, r[1]).then(function(cv){ _pcShow(ov, cv, msg, job); });
-  }).catch(function(e){ ov.innerHTML = '<div style="color:#ffb4a8">ไม่สำเร็จค่ะ: ' + esc(e.message || e) + '</div><button onclick="document.getElementById(\'pcOv\').remove()" style="padding:10px 16px;border-radius:10px;border:1px solid #444;background:transparent;color:#ccc">ปิด</button>'; });
-}
-function _pcShow(ov, cv, msg, job) {
-  cv.toBlob(function(blob) {
-    var file = new File([blob], 'สถานะติดตั้ง-' + String(job.name || 'job').replace(/[^\wก-๙ ]+/g, '').trim() + '.png', { type: 'image/png' });
-    var url = URL.createObjectURL(blob);
-    var canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
-    var B = 'padding:12px 16px;border:0;border-radius:10px;font-weight:bold;cursor:pointer;font-size:14px;font-family:inherit';
-    ov.innerHTML = '<img src="' + url + '" style="max-width:min(400px,92vw);max-height:58vh;border-radius:14px;box-shadow:0 8px 30px #000">' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:460px">' +
-        (canShare ? '<button id="pcCard" style="' + B + ';background:#06C755;color:#fff">① 📤 ส่งการ์ดเข้า LINE</button>'
-                  : '<button id="pcCard" style="' + B + ';background:#c8f542;color:#111">① 📋 คัดลอกการ์ด</button>') +
-        '<button id="pcLink" style="' + B + ';background:#06C755;color:#fff">② 🔗 ส่งลิงก์</button>' +
-      '</div>' +
-      '<div style="display:flex;gap:8px"><a href="' + url + '" download="' + esc(file.name) + '" style="' + B + ';background:#333;color:#ddd;text-decoration:none;font-weight:normal">⬇️ บันทึกรูป</a>' +
-        '<button onclick="document.getElementById(\'pcOv\').remove()" style="' + B + ';background:transparent;color:#aaa;border:1px solid #444;font-weight:normal">ปิด</button></div>' +
-      '<div style="color:#888;font-size:12px;text-align:center;max-width:420px;line-height:1.6">' +
-        (canShare ? 'กด ① เลือกแชทลูกค้าใน LINE แล้วกลับมากด ② ส่งลิงก์ให้แชทเดียวกัน' : 'กด ① แล้วไปวาง (Ctrl+V) ในแชท LINE ของลูกค้า จากนั้นกด ② ส่งลิงก์') +
-        '<br>ลูกค้าแตะลิงก์ → ดูรูปทุกจุดและแผนที่ได้ทันที</div>';
-    document.getElementById('pcCard').onclick = function() {
-      var b = this;
-      if (canShare) { navigator.share({ files: [file] }).then(function(){ b.textContent = '✓ ส่งการ์ดแล้ว'; }).catch(function(){}); return; }
-      if (!(navigator.clipboard && window.ClipboardItem)) return alert('เบราว์เซอร์นี้คัดลอกรูปไม่ได้ — กดบันทึกรูปแทนค่ะ');
-      navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(function(){ b.textContent = '✓ คัดลอกแล้ว — ไปวางใน LINE'; })
-        .catch(function(){ alert('คัดลอกไม่สำเร็จ — กดบันทึกรูปแทนค่ะ'); });
-    };
-    document.getElementById('pcLink').onclick = function() {
-      window.open('https://line.me/R/share?text=' + encodeURIComponent(msg), '_blank');
-      this.textContent = '✓ เปิด LINE แล้ว';
-    };
-  }, 'image/png');
-}
-/** การ์ด 1080px: หัวดำ (แบรนด์ · ชื่องาน · สื่อ · ช่วงวัน) → ความคืบหน้าตัวใหญ่ → รูปหน้างานล่าสุด 3 รูป → ท้ายการ์ดบอกให้แตะลิงก์ */
-function portalCardBuild(job, done, total, thumbs) {
-  return Promise.all((thumbs || []).map(_cardImg)).then(function(imgs) {
-    imgs = imgs.filter(Boolean);
-    var W = 1080, P = 64, F = CARD_FONT, LIME = '#c8f542', full = total && done >= total;
-    var cv = document.createElement('canvas'), ctx = cv.getContext('2d');
-    ctx.font = 'bold 64px ' + F;
-    var titleLines = _cardWrap(ctx, job.name || '-', W - P * 2).slice(0, 2);
-    var headH = 150 + titleLines.length * 78 + 76;
-    var photoH = imgs.length ? 300 : 0;
-    var panelH = 300 + (imgs.length ? photoH + 70 : 0);
-    var footH = 170;
-    var H = headH + 48 + panelH + 48 + footH;
-    cv.width = W; cv.height = H;
-    ctx.fillStyle = '#eef1f4'; ctx.fillRect(0, 0, W, H);
-    // หัว
-    ctx.fillStyle = '#111111'; ctx.fillRect(0, 0, W, headH);
-    ctx.fillStyle = LIME; ctx.fillRect(0, 0, W, 10);
-    ctx.textBaseline = 'alphabetic';
-    ctx.font = 'bold 30px ' + F; ctx.fillStyle = LIME; ctx.fillText('PLAN B MEDIA', P, 96);
-    ctx.font = '28px ' + F; ctx.fillStyle = '#a3a3a3'; ctx.textAlign = 'right'; ctx.fillText('รายงานการติดตั้งสื่อโฆษณา', W - P, 96); ctx.textAlign = 'left';
-    ctx.font = 'bold 64px ' + F; ctx.fillStyle = '#ffffff';
-    titleLines.forEach(function(t, i){ ctx.fillText(t, P, 190 + i * 78); });
-    var y = 190 + (titleLines.length - 1) * 78 + 72, x = P;
-    if (job.media) {
-      ctx.font = 'bold 28px ' + F; var mw = ctx.measureText(job.media).width + 40;
-      _cardRound(ctx, x, y - 34, mw, 48, 24); ctx.fillStyle = LIME; ctx.fill();
-      ctx.fillStyle = '#111111'; ctx.fillText(job.media, x + 20, y); x += mw + 20;
+  var orig = btn.textContent;
+  // เปิดแท็บเปล่าทันทีตอนกด (อยู่ในจังหวะเดียวกับ click) — มือถือถึงจะยอมพาเข้าแอป LINE ตรงๆ
+  var win = window.open('', '_blank');
+  btn.textContent = '⏳...';
+  fetchPortalInfo(jobId).then(function(info) {
+    btn.textContent = orig;
+    var go;
+    if (info.liffId) {
+      var log = codeLog[jobId] || {};
+      var codes = Object.keys(log).filter(function(c){ return log[c].status === 'sent' && job.spots.find(function(s){ return s.code === c; }); });
+      codes.sort(function(x, y){ return String(log[y].installedAt || '').localeCompare(String(log[x].installedAt || '')); });
+      var img = ''; codes.some(function(c){ img = (log[c].imgs || [])[0] || ''; return !!img; });
+      var d = { n: job.name || '', p: jcProducts(job), m: jcMedia(job), r: jcRange(job), d: codes.length, t: job.spots.length, u: info.url, i: img };
+      go = 'https://liff.line.me/' + info.liffId + '?lid=' + encodeURIComponent(info.liffId) + '&d=' + _b64u(d);
+    } else {
+      var pr = jcProducts(job), md = jcMedia(job);
+      go = 'https://line.me/R/share?text=' + encodeURIComponent('📊 สถานะติดตั้ง ' + (job.name || '') + '\n' +
+        (pr ? '🏷 สินค้า: ' + pr + '\n' : '') + (md ? '📺 สื่อ: ' + md + '\n' : '') + '🪧 จำนวน: ' + job.spots.length + ' ป้าย\n' + info.url);
     }
-    var rng = jcRange(job);
-    if (rng) { ctx.font = '30px ' + F; ctx.fillStyle = '#a3a3a3'; ctx.fillText('📅 ' + rng, x, y); }
-    // แผงความคืบหน้า
-    var py = headH + 48, px = 48, pw = W - 96;
-    _cardRound(ctx, px, py, pw, panelH, 28); ctx.fillStyle = '#ffffff'; ctx.fill();
-    var ix = px + 48, iw = pw - 96;
-    ctx.font = '30px ' + F; ctx.fillStyle = '#6b7280'; ctx.fillText('ติดตั้งแล้ว', ix, py + 74);
-    ctx.font = 'bold 120px ' + F; ctx.fillStyle = '#111111'; ctx.fillText(String(done), ix, py + 196);
-    var nw = ctx.measureText(String(done)).width;
-    ctx.font = '44px ' + F; ctx.fillStyle = '#6b7280'; ctx.fillText(' / ' + total + ' จุด', ix + nw + 6, py + 196);
-    var pct = total ? Math.round(done / total * 100) : 0;
-    ctx.font = 'bold 72px ' + F; ctx.fillStyle = full ? '#16a34a' : '#111111'; ctx.textAlign = 'right';
-    ctx.fillText(full ? '✓ ครบ' : pct + '%', ix + iw, py + 190); ctx.textAlign = 'left';
-    _cardRound(ctx, ix, py + 228, iw, 22, 11); ctx.fillStyle = '#e4e7eb'; ctx.fill();
-    if (pct > 0) { _cardRound(ctx, ix, py + 228, Math.max(22, iw * pct / 100), 22, 11); ctx.fillStyle = full ? '#22c55e' : LIME; ctx.fill(); }
-    // รูปหน้างานล่าสุด
-    if (imgs.length) {
-      ctx.font = '28px ' + F; ctx.fillStyle = '#6b7280'; ctx.fillText('รูปหน้างานล่าสุด', ix, py + 318);
-      var gap = 20, n = imgs.length, cw = (iw - gap * (n - 1)) / n, cy = py + 344;
-      imgs.forEach(function(im, i) {
-        var cx = ix + i * (cw + gap), s = Math.max(cw / im.width, photoH / im.height), sw = cw / s, sh = photoH / s;
-        ctx.save(); _cardRound(ctx, cx, cy, cw, photoH, 18); ctx.clip();
-        ctx.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, cx, cy, cw, photoH); ctx.restore();
-      });
-    }
-    // ท้าย
-    var fy = H - footH;
-    ctx.fillStyle = '#111111'; ctx.fillRect(0, fy, W, footH);
-    ctx.font = 'bold 34px ' + F; ctx.fillStyle = '#ffffff'; ctx.fillText('👉 แตะลิงก์ด้านล่าง ดูรูปทุกจุด + แผนที่', P, fy + 76);
-    var now = new Date();
-    ctx.font = '26px ' + F; ctx.fillStyle = '#9aa1a9';
-    ctx.fillText('อัปเดต ' + now.getDate() + ' ' + TH_MON[now.getMonth()] + ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ' น. · ข้อมูลในลิงก์อัปเดตอัตโนมัติ', P, fy + 124);
-    return cv;
+    if (win) win.location = go; else window.open(go, '_blank');
+  }).catch(function(e){
+    btn.textContent = orig;
+    if (win) win.close();
+    alert('ไม่สำเร็จค่ะ: ' + e.message);
   });
 }
 
@@ -3348,6 +3284,7 @@ function setCall(body, btn) {
   if (btn) { btn.disabled = true; btn.textContent = 'กำลังบันทึก…'; }
   hlPost(body).then(setRender).catch(function () { var b = document.getElementById('setBox'); if (b) b.innerHTML = '<div style="color:#ff8a80;padding:12px">เชื่อมต่อไม่ได้ — ลองใหม่</div>'; });
 }
+function setLiffHelp() { var e = document.getElementById('setLiffHelp'); if (e) e.style.display = e.style.display === 'none' ? 'block' : 'none'; }
 function setRender(d) {
   var box = document.getElementById('setBox'); if (!box) return;
   if (!d || d.error === 'unknown action') { box.innerHTML = '<div style="color:#ff8a80;padding:12px">ต้องวาง Code.gs ' + SNAPHUB_VERSION + ' ใน Apps Script แล้ว Deploy เป็น New version ก่อน</div>'; return; }
@@ -3376,6 +3313,17 @@ function setRender(d) {
     '<textarea id="setInst" rows="7" style="' + IN + ';resize:vertical;line-height:1.6">' + hlEsc((d.installers || []).join('\n')) + '</textarea>' +
     '<button onclick="setCall({action:\'settingsSet\',installers:document.getElementById(\'setInst\').value.split(/\\n/)},this)" style="' + BT + '">บันทึกรายชื่อช่าง (' + (d.installers || []).length + ' คน)</button>' +
 
+    H('💬 ส่ง Portal เข้า LINE เป็นการ์ด', (d.liffId ? '<span style="color:#9cf07a">● เปิดใช้อยู่</span> · ' : '<span style="color:#ffc46b">● ยังไม่ได้ตั้ง — ตอนนี้ส่งเป็นข้อความ + ลิงก์</span> · ') +
+      'ใส่ LIFF ID จาก LINE Developers (ทำครั้งเดียว) · <a href="#" onclick="setLiffHelp();return false" style="color:#9ab">วิธีสร้าง</a>') +
+    '<div id="setLiffHelp" style="display:none;background:#0f0f0f;border:1px solid #2c2c2c;border-radius:8px;padding:10px 12px;font-size:12px;color:#bbb;line-height:1.7;margin-bottom:8px">' +
+      '1. เข้า developers.line.biz → ล็อกอินด้วย LINE → สร้าง Provider (ชื่อบริษัท)<br>' +
+      '2. Create a new channel → <b>LINE Login</b> → App types เลือก <b>Web app</b><br>' +
+      '3. แท็บ <b>LIFF</b> → Add → Size: <b>Full</b> · Endpoint URL: <code style="color:#cde">https://saranya-cmyk.github.io/installation-app/share.html</code> · Scopes: profile · เปิด <b>shareTargetPicker</b> → Add<br>' +
+      '4. แท็บ LINE Login → เปลี่ยนสถานะช่องเป็น <b>Published</b><br>' +
+      '5. คัดลอก <b>LIFF ID</b> (หน้าตา 1234567890-AbCdEfGh) มาวางด้านล่าง</div>' +
+    '<input id="setLiff" type="text" value="' + hlEsc(d.liffId || '') + '" placeholder="1234567890-AbCdEfGh" style="' + IN + '">' +
+    '<button onclick="setCall({action:\'settingsSet\',liffId:document.getElementById(\'setLiff\').value},this)" style="' + BT + '">บันทึก LIFF ID</button>' +
+
     H('🗑️ ช่างลบรูปที่ส่งแล้วได้ภายใน', 'เกินเวลานี้ต้องให้แอดมินลบ (มีผลเมื่อเปิดระบบล็อกอินแล้ว) · รูปที่ลบไปอยู่ถังขยะ Drive กู้คืนได้ 30 วัน') +
     '<div style="display:flex;gap:8px;align-items:center"><input id="setHrs" type="number" min="1" max="720" value="' + d.techDeleteHours + '" style="' + IN + ';flex:1"><span style="color:#aaa">ชั่วโมง</span></div>' +
     '<button onclick="setCall({action:\'settingsSet\',techDeleteHours:document.getElementById(\'setHrs\').value},this)" style="' + BT + '">บันทึก</button>' +
@@ -3388,7 +3336,7 @@ function setRender(d) {
 }
 
 // ═══════════ 🩺 ตรวจสุขภาพระบบ (v2.3) ═══════════
-var SNAPHUB_VERSION = 'v2.7';
+var SNAPHUB_VERSION = 'v2.8';
 function hlEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function hlPost(body) { return fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { return r.json(); }); }
 function hlDot(d) {
