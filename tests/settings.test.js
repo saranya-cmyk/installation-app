@@ -23,18 +23,13 @@ const set = b => JSON.parse(settingsSet(b)._s);
 
 let d = get();
 assert.deepStrictEqual(d.installers, ['สมชาย', 'สมศักดิ์', 'เก่า']);
-assert.strictEqual(d.repairEmail, 'old@planbmedia.co.th', 'ยังไม่ตั้ง = ใช้ค่าในโค้ดเดิม');
+assert.strictEqual(d.repairEmail, undefined, '[v2.5] เอาช่องอีเมลทีมซ่อมออก (ไม่มีฟีเจอร์ไหนใช้)');
 assert.strictEqual(d.techDeleteHours, 72); assert.deepStrictEqual(d.ai, { blur: 0.8, dark: 0.45, tilt: 0.8 });
 
 d = set({ installers: ['สมชาย', '  สมหญิง  ', '', 'สมชาย', 'ใหม่ คนที่ 2'] });
 assert.ok(d.ok); assert.deepStrictEqual(d.installers, ['สมชาย', 'สมหญิง', 'ใหม่ คนที่ 2'], 'ตัดช่องว่าง/ชื่อซ้ำ/บรรทัดว่าง');
 assert.strictEqual(grid[0][0], 'ชื่อช่าง', 'หัวตารางยังอยู่'); assert.strictEqual(grid[3][1], '083', 'คอลัมน์อื่นในชีทไม่ถูกแตะ');
 assert.strictEqual(grid[4] === undefined || grid[4][0] === '', true);
-
-assert.strictEqual(set({ repairEmail: 'a@planbmedia.co.th, ผิด' }).ok, false, 'อีเมลผิดรูปแบบไม่บันทึก');
-d = set({ repairEmail: 'A@planbmedia.co.th; b@planbmedia.co.th' });
-assert.strictEqual(d.repairEmail, 'a@planbmedia.co.th,b@planbmedia.co.th'); assert.strictEqual(_repairEmail_(), 'a@planbmedia.co.th,b@planbmedia.co.th');
-assert.strictEqual(set({ repairEmail: '' }).repairEmail, '', 'เว้นว่าง = ปิดทีมซ่อม (ไม่กลับไปใช้ค่าเก่าในโค้ด)');
 
 assert.strictEqual(set({ techDeleteHours: 0 }).ok, false); assert.strictEqual(set({ techDeleteHours: 24 }).techDeleteHours, 24);
 assert.strictEqual(_setNum_('techDeleteHours', 72, 1, 720), 24);
@@ -52,4 +47,12 @@ assert.strictEqual(trashed.length, 0, 'ตั้ง 2 ชม. → รูป 3 �
 props.SET_techDeleteHours = '5'; deletePhotosFn({ code: 'A1', jobId: 'J', fileIds: ['x'], _role: '' });
 assert.strictEqual(trashed.length, 1, 'ตั้ง 5 ชม. → ลบได้');
 assert.ok(AUDIT_ACTIONS.settingsSet && !AUTH_PUBLIC.settingsSet && !AUTH_PUBLIC.settingsGet, 'ตั้งค่าได้เฉพาะแอดมิน + บันทึกว่าใครแก้');
+// [v2.5] ผลรอตรวจ AI จำไว้ 60 วิ แต่ล้างทันทีเมื่อข้อมูลรูปเปลี่ยน
+let builds = 0; _aiPendingData_ = () => { builds++; return { pending: [], flags: [], aiMin: _aiMin_() }; };
+aiPending({}); aiPending({}); assert.strictEqual(builds, 1, 'เรียกซ้ำภายใน 60 วิ ไม่อ่านชีทใหม่');
+bustCache(['resp_ilog', 'resp_ilog_J']); aiPending({}); assert.strictEqual(builds, 2, 'รูปเข้าใหม่ → คำนวณใหม่ทันที');
+set({ ai: { blur: 0.85 } }); assert.strictEqual(JSON.parse(aiPending({})._s).aiMin.blur, 0.85, 'เปลี่ยนความไว AI → มีผลทันที');
+_aiPendingData_ = () => ({ pending: [], flags: [], error: 'x' }); bustCache(['resp_aip']); aiPending({}); builds = 0;
+_aiPendingData_ = () => { builds++; return { pending: [], flags: [] }; }; aiPending({}); assert.strictEqual(builds, 1, 'ผลที่ error ไม่ถูกจำไว้');
+assert.ok(typeof getPhotoThumbs === 'undefined' && typeof reportRepair === 'undefined' && typeof uploadDone === 'undefined', 'ฟังก์ชันที่ไม่มีใครใช้ถูกลบแล้ว');
 console.log('ok');
